@@ -1,0 +1,19 @@
+{
+  "name": "@chatninja/widget",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "//": "docs/08-widget-sdk.md. Two bundles: the loader `cn.js` (under 8 KB, W4) and the lazy chat panel `chat.js` (under 80 KB gzipped). They are built separately because Vite's library mode emits one IIFE per config.",
+  "scripts": {
+    "dev": "vite build --watch",
+    "build": "vite build && vite build --config vite.chat.config.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "preact": "^10.29.8"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "vite": "^8.3.0"
+  }
+}

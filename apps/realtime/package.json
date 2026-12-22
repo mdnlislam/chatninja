@@ -1,0 +1,16 @@
+{
+  "name": "@chatninja/realtime",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "//": "Placeholder workspace. E9 (docs/12-inbox-realtime.md) owns the Socket.IO service; E1 ships only a health endpoint so the compose/CI shape is real.",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "echo 'placeholder until E9'",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsx": "^4.23.13"
+  }
+}

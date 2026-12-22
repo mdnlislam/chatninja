@@ -1,0 +1,28 @@
+@import 'tailwindcss';
+@import '@chatninja/shared/tokens.css';
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background-color: var(--cn-bg);
+    color: var(--cn-fg);
+    font-family: var(--font-sans);
+    font-size: var(--text-sm);
+    line-height: 1.6;
+  }
+
+  /* docs/17 § Accessibility: focus rings must stay visible. */
+  :focus-visible {
+    outline: 2px solid var(--cn-focus-ring);
+    outline-offset: 2px;
+  }
+
+  /* docs/17 § Typography: tabular numbers wherever a figure is read as data. */
+  table,
+  [data-numeric] {
+    font-variant-numeric: tabular-nums;
+  }
+}

@@ -1,0 +1,13 @@
+packages:
+  - 'apps/*'
+  - 'packages/*'
+
+# Native postinstall builds these packages legitimately need.
+allowBuilds:
+  '@node-rs/argon2': true
+  esbuild: true
+  lefthook: true
+  mongodb-memory-server: true
+  msgpackr-extract: true
+  sharp: true
+  unrs-resolver: true

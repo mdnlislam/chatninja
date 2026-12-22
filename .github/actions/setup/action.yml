@@ -1,0 +1,17 @@
+name: Setup
+description: Checkout-adjacent toolchain setup shared by every job — Node, pnpm, and a warm store.
+
+runs:
+  using: composite
+  steps:
+    # Reads packageManager from package.json, so the CI version can never drift from local.
+    - uses: pnpm/action-setup@v4
+
+    - uses: actions/setup-node@v4
+      with:
+        node-version-file: .nvmrc
+        cache: pnpm
+
+    - name: Install dependencies
+      shell: bash
+      run: pnpm install --frozen-lockfile

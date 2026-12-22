@@ -1,0 +1,18 @@
+{
+  "//": "Cross-workspace suites (integration, security, e2e, smoke) live outside any package, so they need their own project for typed linting and typechecking.",
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "paths": {
+      "@chatninja/shared": ["../packages/shared/src/index.ts"],
+      "@chatninja/shared/*": ["../packages/shared/src/*"],
+      "@chatninja/db": ["../packages/db/src/index.ts"],
+      "@chatninja/db/*": ["../packages/db/src/*"],
+      "@chatninja/core": ["../packages/core/src/index.ts"],
+      "@chatninja/core/*": ["../packages/core/src/*"],
+      "@chatninja/llm": ["../packages/llm/src/index.ts"]
+    }
+  },
+  "include": ["**/*.ts", "../packages/db/src/mongoose-augment.d.ts"]
+}

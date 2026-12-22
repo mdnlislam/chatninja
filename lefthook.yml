@@ -1,0 +1,24 @@
+pre-commit:
+  parallel: true
+  commands:
+    prettier:
+      glob: '*.{ts,tsx,css,md,json,yml,yaml,mjs,cjs}'
+      exclude: 'docs/*'
+      run: pnpm prettier --write {staged_files}
+      stage_fixed: true
+    eslint:
+      glob: '*.{ts,tsx,mjs,cjs}'
+      run: pnpm eslint --fix --max-warnings=0 {staged_files}
+      stage_fixed: true
+
+pre-push:
+  commands:
+    gate:
+      run: pnpm lint && pnpm typecheck && pnpm test
+
+commit-msg:
+  commands:
+    conventional:
+      run: |
+        grep -qE '^(feat|fix|chore|docs|test|refactor|perf|ci|build|revert)(\(.+\))?!?: .+' {1} \
+          || { echo "Commit message must follow Conventional Commits, e.g. 'feat(db): add tenancy plugin'."; exit 1; }

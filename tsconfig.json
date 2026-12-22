@@ -1,0 +1,8 @@
+{
+  "//": "Root tooling files only. Each workspace owns its own tsconfig; `pnpm typecheck` fans out with `pnpm -r exec tsc --noEmit`.",
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": ["vitest.config.ts", "playwright.config.ts"]
+}

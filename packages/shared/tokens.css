@@ -1,0 +1,120 @@
+/*
+ * Design tokens. docs/17-design-ui.md § Design system is authoritative for every
+ * value here: 4px spacing grid, radius scale 6/8/12/16 with the concentric rule,
+ * type scale 12/13/14/16/20/24, weights 400/500 only, neutral ramp + one indigo
+ * accent + semantic colors, enter 200ms / exit 150ms on cubic-bezier(0.2, 0, 0, 1).
+ *
+ * Imported by apps/web/src/app/globals.css and, from E5, by the widget.
+ * No ad-hoc colors, radii, or durations anywhere else — that is the UI
+ * definition of done in docs/17.
+ */
+@theme {
+  /* Type scale */
+  --text-2xs: 0.75rem; /* 12px */
+  --text-xs: 0.8125rem; /* 13px */
+  --text-sm: 0.875rem; /* 14px */
+  --text-base: 1rem; /* 16px */
+  --text-lg: 1.25rem; /* 20px */
+  --text-xl: 1.5rem; /* 24px */
+
+  --font-sans:
+    'Inter var', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+
+  /* Radius scale. Concentric rule: outer = inner + padding. */
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-surface: 12px;
+  --radius-panel: 16px;
+
+  /* Motion. Productivity surfaces never bounce. */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --duration-enter: 200ms;
+  --duration-exit: 150ms;
+  --duration-press: 100ms;
+}
+
+:root {
+  /* Neutral ramp */
+  --cn-neutral-0: oklch(100% 0 0);
+  --cn-neutral-50: oklch(98.4% 0.002 265);
+  --cn-neutral-100: oklch(96.5% 0.003 265);
+  --cn-neutral-200: oklch(92.6% 0.005 265);
+  --cn-neutral-300: oklch(86.5% 0.007 265);
+  --cn-neutral-400: oklch(70.5% 0.012 265);
+  --cn-neutral-500: oklch(58.5% 0.014 265);
+  --cn-neutral-600: oklch(47.5% 0.014 265);
+  --cn-neutral-700: oklch(37.5% 0.013 265);
+  --cn-neutral-800: oklch(26.5% 0.011 265);
+  --cn-neutral-900: oklch(18.5% 0.009 265);
+  --cn-neutral-950: oklch(13% 0.008 265);
+
+  /* Brand accent: indigo (docs/02 § UI) */
+  /* 48% lightness keeps white text on the accent above 4.5:1 (WCAG AA). */
+  --cn-accent: oklch(48% 0.2 272);
+  --cn-accent-hover: oklch(42% 0.2 272);
+  --cn-accent-subtle: oklch(96% 0.025 272);
+  --cn-accent-contrast: oklch(100% 0 0);
+
+  /*
+   * Semantic colors, in two forms.
+   *
+   * The plain token is a FILL — a badge background, a border, a dot. The `-text` token is
+   * the same hue darkened until it clears 4.5:1 against `--cn-bg`, because a fill colour
+   * and a text colour are not the same requirement and treating them as one is how an
+   * amber warning line ends up at 2.5:1. axe caught exactly that; these are the fix.
+   */
+  --cn-success: oklch(58% 0.15 150);
+  --cn-warning: oklch(72% 0.16 78);
+  --cn-danger: oklch(56% 0.2 25);
+
+  --cn-success-text: oklch(45% 0.13 150);
+  --cn-warning-text: oklch(47% 0.11 78);
+  --cn-danger-text: oklch(48% 0.19 25);
+
+  /* Applied roles */
+  --cn-bg: var(--cn-neutral-0);
+  --cn-bg-subtle: var(--cn-neutral-50);
+  --cn-border: var(--cn-neutral-200);
+  --cn-fg: var(--cn-neutral-900);
+  /* neutral-600, not 500: muted text is still body text and must clear 4.5:1. */
+  --cn-fg-muted: var(--cn-neutral-600);
+  --cn-focus-ring: var(--cn-accent);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --cn-bg: var(--cn-neutral-950);
+    --cn-bg-subtle: var(--cn-neutral-900);
+    --cn-border: var(--cn-neutral-800);
+    --cn-fg: var(--cn-neutral-100);
+    --cn-fg-muted: var(--cn-neutral-400);
+    --cn-accent-subtle: oklch(26% 0.05 272);
+
+    /* Lifted, not darkened: the same 4.5:1 requirement against a near-black background. */
+    --cn-success-text: oklch(76% 0.15 150);
+    --cn-warning-text: oklch(82% 0.14 78);
+    --cn-danger-text: oklch(72% 0.16 25);
+  }
+}
+
+:root[data-theme='dark'] {
+  --cn-bg: var(--cn-neutral-950);
+  --cn-bg-subtle: var(--cn-neutral-900);
+  --cn-border: var(--cn-neutral-800);
+  --cn-fg: var(--cn-neutral-100);
+  --cn-fg-muted: var(--cn-neutral-400);
+  --cn-accent-subtle: oklch(26% 0.05 272);
+
+  --cn-success-text: oklch(76% 0.15 150);
+  --cn-warning-text: oklch(82% 0.14 78);
+  --cn-danger-text: oklch(72% 0.16 25);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-enter: 0ms;
+    --duration-exit: 0ms;
+    --duration-press: 0ms;
+  }
+}

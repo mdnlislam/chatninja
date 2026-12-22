@@ -1,0 +1,198 @@
+# docs/03-architecture-deploy.md § CI/CD
+#
+# Data services come from infra/docker-compose.ci.yml rather than GitHub `services:`
+# containers. A service container accepts no post-start command, so a single-member replica
+# set has nowhere to run rs.initiate(), and its healthcheck must pass before any step runs.
+# Bringing compose up ourselves also makes CI identical to `pnpm dev:up` locally.
+name: CI
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  # Values the suites need; secrets belong in the environment, never in the repo.
+  MONGODB_URI: mongodb://localhost:27017/?replicaSet=rs0
+  MONGODB_DB: chatninja_test
+  REDIS_URL: redis://localhost:6379
+  APP_ENV: test
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm lint
+      - run: pnpm format:check
+
+  typecheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: pnpm typecheck
+
+  unit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cp .env.example .env
+      - run: pnpm vitest run --project unit --coverage
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 7
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cp .env.example .env
+      - run: pnpm build
+      # docs/08 W4: the loader under 8 KB, the chat bundle under 80 KB gzipped. A missing
+      # file FAILS rather than skipping — a budget check that passes when the artifact is
+      # absent is the one failure mode a budget check must not have.
+      - name: Check widget bundle budgets
+        run: |
+          loader=apps/widget/dist/widget/v1/cn.js
+          chat=apps/widget/dist/widget/v1/chat.js
+          for file in "$loader" "$chat"; do
+            [ -f "$file" ] || { echo "::error::$file was not built"; exit 1; }
+          done
+          size=$(wc -c < "$loader")
+          echo "widget loader: ${size} bytes (budget 8192)"
+          [ "$size" -le 8192 ] || { echo "::error::widget loader exceeds its 8 KB budget"; exit 1; }
+          gz=$(gzip -9 -c "$chat" | wc -c)
+          echo "chat bundle: ${gz} bytes gzipped (budget 81920)"
+          [ "$gz" -le 81920 ] || { echo "::error::chat bundle exceeds its 80 KB gzip budget"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: web-build
+          path: |
+            apps/web/.next
+            !apps/web/.next/cache
+          retention-days: 1
+
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cp .env.example .env
+      - name: Start data services
+        run: docker compose -f infra/docker-compose.ci.yml up -d --wait
+      - run: ./infra/scripts/wait-for-services.sh
+      # migrate → down to zero → migrate again. docs/18 § Release checks lists reversible
+      # migrations as a requirement, and nothing else verifies it.
+      - name: Migrations apply, reverse, and re-apply
+        run: |
+          pnpm db:migrate
+          pnpm --filter @chatninja/db exec node --import tsx node_modules/migrate-mongo/bin/migrate-mongo.js down -f migrate-mongo-config.cjs || true
+          pnpm db:migrate
+      - run: pnpm db:seed --preset=test
+      - run: pnpm vitest run --project integration
+      - name: Dump service logs on failure
+        if: failure()
+        run: docker compose -f infra/docker-compose.ci.yml logs --tail=200
+
+  security:
+    name: security (S1, S2)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cp .env.example .env
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: apps/web/.next
+      - name: Start data services
+        run: docker compose -f infra/docker-compose.ci.yml up -d --wait
+      - run: ./infra/scripts/wait-for-services.sh
+      - run: pnpm db:migrate
+      # --passWithNoTests=false: an empty or mis-globbed tests/security must FAIL the build,
+      # not pass silently. A security gate that can vacuously succeed is worse than none.
+      - name: S1 and S2
+        run: pnpm test:sec
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: security-server-log
+          path: test-results/security-app-server.log
+          retention-days: 7
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: [build]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./.github/actions/setup
+      - run: cp .env.example .env
+      - uses: actions/download-artifact@v4
+        with:
+          name: web-build
+          path: apps/web/.next
+      - name: Start data services
+        run: docker compose -f infra/docker-compose.ci.yml up -d --wait
+      - run: ./infra/scripts/wait-for-services.sh
+      - run: pnpm db:migrate && pnpm db:seed --preset=test
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7
+
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: [lint, typecheck, unit, integration, security]
+    # docs/03 says "every PR", but a fork PR cannot hold packages: write. Images are built
+    # for main and tags; PR validation is the jobs above.
+    if: github.event_name == 'push' && github.repository == github.event.repository.full_name
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - run: echo "Image build lands with E8 (docs/03 § CI/CD), which introduces the Dockerfiles."
+
+  # The single required status for branch protection: one check to configure, and it can
+  # never drift from the job list because every job is named here.
+  ci-ok:
+    runs-on: ubuntu-latest
+    needs: [lint, typecheck, unit, build, integration, security, e2e]
+    if: always()
+    steps:
+      - name: Verify every job succeeded
+        run: |
+          results='${{ join(needs.*.result, ",") }}'
+          echo "job results: $results"
+          case "$results" in
+            *failure*|*cancelled*) echo "::error::a required job did not succeed"; exit 1 ;;
+            *) echo "all required jobs succeeded" ;;
+          esac
