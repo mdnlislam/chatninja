@@ -1,0 +1,9 @@
+# NODE_ENV is set on the build command, not as a Netlify variable: "development" breaks
+# `next build`, and "production" during install would skip the dev dependencies the build needs.
+# The widget is built first so its bundles are traced into the web server function.
+[build]
+  command = "NODE_ENV=production pnpm --filter @chatninja/widget build && NODE_ENV=production pnpm --filter @chatninja/web build"
+  publish = "apps/web/.next"
+
+[build.environment]
+  NODE_VERSION = "24"
