@@ -23,7 +23,8 @@ one arrives, keeps the draft while a turn is running, and retries a failed send 
 `clientMsgId`.
 
 **Sign-up page.** `/signup`, linked from the sign-in page. It also creates the first bot and opens
-its inbox. `/chat` is a short address for that inbox.
+its inbox. `/chat` is a short address for that inbox, and `/` leads to sign-in or, when signed in,
+to the inbox.
 
 **Fixed.** Dashboard and hosted pages connect to MongoDB themselves. On a fresh server the first page
 load used to fail with "buffering timed out" unless an API call had connected first.
