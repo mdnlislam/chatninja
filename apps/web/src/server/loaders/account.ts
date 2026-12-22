@@ -7,7 +7,7 @@
  */
 import 'server-only';
 
-import { Account, runWithTenant } from '@chatninja/db';
+import { Account, connect, runWithTenant } from '@chatninja/db';
 
 import { resolveSession, sessionCookieName } from '@/lib/auth/session';
 
@@ -31,6 +31,8 @@ export async function loadCurrentAccount(
     .slice(1)
     .join('=');
 
+  // A page can be the first thing a fresh server is asked for, before any API call connected.
+  await connect();
   const session = await resolveSession(cookieValue ? decodeURIComponent(cookieValue) : undefined);
   if (!session) return null;
 

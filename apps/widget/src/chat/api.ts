@@ -131,6 +131,8 @@ export async function* sendMessage(options: SendMessageOptions): AsyncGenerator<
     yield {
       event: 'error',
       data: {
+        // Refused before it was stored, as opposed to an answer that failed midway.
+        unsent: true,
         code: problem.code ?? String(response.status),
         message: problem.detail ?? problem.title ?? 'Something went wrong.',
       },
@@ -139,6 +141,42 @@ export async function* sendMessage(options: SendMessageOptions): AsyncGenerator<
   }
 
   yield* readSse(response);
+}
+
+export interface TranscriptEvent {
+  id: string;
+  seq: number;
+  from: 'visitor' | 'ai' | 'agent' | 'system';
+  text: string;
+  clientMsgId: string | null;
+  citations: Citation[];
+  feedback: 'up' | 'down' | null;
+}
+
+export interface TranscriptDelta {
+  /** A person, not the AI, is answering. */
+  human: boolean;
+  contactCaptured: boolean;
+  messages: TranscriptEvent[];
+}
+
+/** Everything after `since`, or null when the request failed; the next poll asks again. */
+export async function fetchEvents(options: {
+  apiUrl: string;
+  botId: string;
+  sid: string;
+  since: number;
+}): Promise<TranscriptDelta | null> {
+  try {
+    const response = await postJson(`${options.apiUrl}/api/v1/chat/events`, {
+      botId: options.botId,
+      sid: options.sid,
+      since: options.since,
+    });
+    return response.ok ? ((await response.json()) as TranscriptDelta) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function sendFeedback(options: {

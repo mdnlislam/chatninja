@@ -31,6 +31,8 @@ async function runScript(script: string): Promise<string> {
       MONGODB_DB: env().MONGODB_DB,
     },
     maxBuffer: 10 * 1024 * 1024,
+    // On Windows pnpm is a .cmd shim, which only a shell can start.
+    shell: process.platform === 'win32',
   });
   return `${stdout}\n${stderr}`;
 }

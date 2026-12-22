@@ -45,6 +45,15 @@ const TABS = [
   ['settings', 'Settings'],
 ] as const;
 
+/** With the AI off there is nothing to teach or test, so only the live chat screens remain. */
+const LIVE_CHAT_TABS = [
+  ['conversations', 'Conversations'],
+  ['embed', 'Embed'],
+  ['handoff', 'Replies'],
+  ['leads', 'Leads'],
+  ['settings', 'Settings'],
+] as const;
+
 export function BotWorkspace({ botId, children }: { botId: string; children: ReactNode }) {
   const pathname = usePathname();
   const resource = useResource<{ bot: BotSummary }>(`/api/v1/bots/${botId}`);
@@ -89,9 +98,9 @@ export function BotWorkspace({ botId, children }: { botId: string; children: Rea
             className="-mx-1 flex gap-1 overflow-x-auto border-b px-1"
             style={{ borderColor: 'var(--cn-border)' }}
           >
-            {TABS.map(([segment, label]) => {
+            {(bot.aiEnabled ? TABS : LIVE_CHAT_TABS).map(([segment, label]) => {
               const href = `/app/bots/${botId}/${segment}`;
-              const active = pathname === href;
+              const active = pathname === href || pathname.startsWith(`${href}/`);
               return (
                 <Link
                   key={segment}

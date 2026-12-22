@@ -63,3 +63,30 @@
 The global setup and `connect.int.test.ts` required the set to be named `rs0`. That is true of the
 local Docker Mongo, not of Atlas (`atlas-…-shard-0`). What the suites depend on is a writable
 primary in a replica set (transactions, change streams), so both checks now assert exactly that.
+
+## 2026-12-22 — Live chat ships on polling, before the Socket.IO service
+
+Founder asked for a plain message system: the visitor writes, a person replies, and an email goes
+out if nobody does.
+
+- **Transport.** The widget and the inbox ask for everything after the last `seq` they hold, the
+  fallback docs/12 already specifies. The visitor side is `POST /api/v1/chat/events`, so the visitor
+  id stays out of URLs and logs. Delay is about 3 s with the panel open and 15 s with it closed.
+  `apps/realtime` is still a placeholder; sockets can replace the timer without changing the data.
+- **`bot.aiEnabled` moved up from v1.1 and is off by default.** Founder: no AI chat, only people.
+  A bot without the field counts as off. The AI is hidden rather than deleted, so this is
+  reversible. It supersedes "AI first" in CLAUDE.md and docs/02 until the founder says otherwise. The states stay `open | handoff | closed`; an agent reply sets `handoff`, which already
+  suppresses the AI.
+- **`seq` is assigned and the message inserted in one transaction.** Otherwise a poll could see
+  `seq` 6 before 5 was committed, advance past it, and never fetch 5.
+- **The unanswered alert is a delayed job guarded by `conversations.pendingAlertSeq`.** The field
+  makes sure one job is queued per wait, and clearing it (reply, close) is the cancellation.
+- **With no handoff addresses, the alert goes to the account owner.** An alert with no recipient
+  would be a message silently dropped.
+
+## 2026-12-22 — Redis is optional for live chat
+
+Founder: Redis is not needed. An empty `REDIS_URL` now runs live chat on MongoDB alone: counters in
+memory, no queues, and a 15-second sweep over `pendingAlertSeq` in place of delayed jobs. This holds
+for one web process and one worker. Several instances, and the AI pipeline, still need Redis, so
+the stack in CLAUDE.md is unchanged for them.

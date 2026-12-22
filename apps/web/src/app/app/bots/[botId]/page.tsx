@@ -1,18 +1,19 @@
 'use client';
 
-import { useParams, useRouter } from 'next/navigation';
+import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
 
+import { useBot } from '@/components/BotWorkspace';
 import { Loading } from '@/components/ui';
 
-/** The workspace opens on Sources: an empty bot's next action is always "add content". */
+/** Opens on the inbox, or on Sources when the AI is on and needs content to answer from. */
 export default function BotIndexPage() {
-  const params = useParams<{ botId: string }>();
+  const { bot } = useBot();
   const router = useRouter();
 
   useEffect(() => {
-    router.replace(`/app/bots/${params.botId}/sources`);
-  }, [params.botId, router]);
+    router.replace(`/app/bots/${bot.id}/${bot.aiEnabled ? 'sources' : 'conversations'}`);
+  }, [bot.id, bot.aiEnabled, router]);
 
   return <Loading label="Opening" />;
 }

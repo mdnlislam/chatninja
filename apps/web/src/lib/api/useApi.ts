@@ -68,6 +68,18 @@ export function useResource<T>(path: string | null): Resource<T> {
   return { data, error, loading, reload, set: setData };
 }
 
+/** Calls `callback` every `ms`, always the latest one passed. */
+export function usePolling(callback: () => void, ms: number): void {
+  const latest = useRef(callback);
+  useEffect(() => {
+    latest.current = callback;
+  });
+  useEffect(() => {
+    const timer = setInterval(() => latest.current(), ms);
+    return () => clearInterval(timer);
+  }, [ms]);
+}
+
 /** Wraps a mutation with busy and error state, so a form never needs its own. */
 export function useAction(): {
   busy: boolean;

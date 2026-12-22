@@ -55,6 +55,7 @@ const PLAIN_FIELDS = [
   'strictness',
   'fallbackText',
   'guardrails',
+  'aiEnabled',
   'welcome',
   'suggested',
   'language',
@@ -114,6 +115,9 @@ export const PATCH = withApi(
       updates['handoff.emails'] = body.handoff.emails;
       updates['handoff.contactFormEnabled'] = body.handoff.contactFormEnabled;
       updates['handoff.replyPromise'] = body.handoff.replyPromise;
+      if (body.handoff.unanswered !== undefined) {
+        updates['handoff.unanswered'] = body.handoff.unanswered;
+      }
     }
 
     if (body.slackWebhookUrl !== undefined) {

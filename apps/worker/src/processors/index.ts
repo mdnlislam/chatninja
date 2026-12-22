@@ -16,6 +16,7 @@ import type { Job } from 'bullmq';
 import { CRAWL_PROCESSORS } from './crawl';
 import { embedDocumentProcessor } from './embed';
 import { notifyHandoffProcessor } from './notify';
+import { notifyUnansweredProcessor } from './notify/unanswered';
 import { parseSourceProcessor } from './parse';
 import { purgeSourceProcessor } from './purge';
 import { rewrapProcessor } from './reconcile/rewrap';
@@ -68,7 +69,13 @@ export const PROCESSORS: Record<QueueName, ProcessorDefinition> = {
   notify: {
     concurrency: 8,
     owner: 'E5 (docs/10 § Behavior) and E11 (docs/12 § Notifications)',
-    handler: byJobName({ 'notify.handoff': notifyHandoffProcessor }, 'E11'),
+    handler: byJobName(
+      {
+        'notify.handoff': notifyHandoffProcessor,
+        'notify.unanswered': notifyUnansweredProcessor,
+      },
+      'E11',
+    ),
   },
   purge: {
     concurrency: 1,

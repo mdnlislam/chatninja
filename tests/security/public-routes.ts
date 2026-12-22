@@ -25,6 +25,10 @@ export const PUBLIC_ROUTES: { pathname: string; why: string }[] = [
     why: 'the widget must paint before it can ask anything; same origin allow-list (W5)',
   },
   {
+    pathname: '/api/v1/chat/events',
+    why: 'the widget reads its own transcript; same origin allow-list, keyed by the secret sid',
+  },
+  {
     pathname: '/api/v1/chat/feedback',
     why: 'a visitor rating the answer they were just given; same origin allow-list',
   },

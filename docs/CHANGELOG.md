@@ -2,6 +2,41 @@
 
 ## Unreleased
 
+### Live chat: visitor ↔ team (2026-12-22)
+
+**Answering visitors.** Conversations is now an inbox: a live list with unread counts next to the
+open thread, a reply box (Enter sends, Shift+Enter is a newline, a failed send offers Retry), and
+Close / Reopen. Replying takes the conversation over from the AI, and an AI answer in progress is
+discarded. Writing to a closed conversation reopens it.
+
+**People answer, not the AI.** `bot.aiEnabled` is off by default, including on existing bots: no
+AI key, no provider call. New bots start published with only a name to fill in, and the AI screens
+(Sources, Behavior, Playground, model and keys) are hidden. Handoff is called Replies. The AI code
+stays; `PATCH /api/v1/bots/:id {"aiEnabled": true}` brings it and its screens back.
+
+**Unanswered email.** If nobody replies within `handoff.unanswered.afterMinutes` (default 5), the
+handoff addresses, or the account owner when there are none, get the waiting messages and a link.
+One email per wait; replying or closing cancels it. Slack gets it too when configured.
+
+**Widget.** Restores its history on reload, shows replies from the team, badges the launcher when
+one arrives, keeps the draft while a turn is running, and retries a failed send with the same
+`clientMsgId`.
+
+**Sign-up page.** `/signup`, linked from the sign-in page. It also creates the first bot and opens
+its inbox. `/chat` is a short address for that inbox.
+
+**Fixed.** Dashboard and hosted pages connect to MongoDB themselves. On a fresh server the first page
+load used to fail with "buffering timed out" unless an API call had connected first.
+
+**Runs without Redis.** With `REDIS_URL` empty, rate limits are kept in memory and the worker finds
+unanswered conversations in MongoDB every 15 seconds. The AI pipeline still needs Redis.
+
+**Routes.** `POST /api/v1/chat/events`,
+`POST /api/v1/bots/:id/conversations/:conversationId/messages`,
+`PATCH /api/v1/bots/:id/conversations/:conversationId`, and `?since=` on its `GET`.
+
+**Tests.** The integration, security and e2e harnesses start pnpm correctly on Windows.
+
 ### Platform upgrade (2026-11-20)
 
 Next.js 15 → 16.4.6, React 19.3.1, Node 20 → 24.14.0. `middleware.ts` → `proxy.ts`; removed the

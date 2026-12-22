@@ -13,7 +13,7 @@ Sidebar: Bots · Conversations · Leads · (v1.1 Inbox, Contacts) · Settings (A
   - Embed: script snippet, origin allow-list, theme editor with live preview (colors, position, launcher, badge), hosted page link, iframe snippet, WordPress instructions (v1.2 plugin).
   - Conversations: table (time, channel, first message, messages, feedback, state), detail drawer with transcript, citations, tool calls (v1.2), "add as Q&A" from any visitor question, export CSV.
   - Leads: table, export CSV, webhook URL.
-  - Handoff: triggers, Slack webhook, emails, contact form settings, reply promise text.
+  - Handoff: (named Replies while the AI is off, when Sources, Behavior and Playground are hidden) unanswered-message email and its delay, triggers, Slack webhook, emails, contact form settings, reply promise text.
   - Settings: cache, rate limit, retention, delete bot.
 
 ## Settings

@@ -19,6 +19,8 @@ export interface ConversationRow {
   messageCount: number;
   lastText: string | null;
   lastMessageAt: Date | null;
+  /** Visitor messages nobody on the team has read. */
+  unread: number;
   /** Net thumbs on this conversation's answers: up minus down. */
   feedback: number;
   createdAt: Date;
@@ -78,6 +80,7 @@ export async function listConversations(
       messageCount: stat?.count ?? 0,
       lastText: row.lastText ?? null,
       lastMessageAt: row.lastMessageAt ?? null,
+      unread: row.unreadForAgents ?? 0,
       feedback: stat?.feedback ?? 0,
       createdAt: row.createdAt,
     };

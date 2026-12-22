@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useState, type FormEvent } from 'react';
 
 import { apiFetch } from '@/lib/api/client';
@@ -58,7 +59,7 @@ export default function LoginPage() {
       <header>
         <h1 className="text-xl font-medium tracking-tight">Sign in to Chat Ninja</h1>
         <p className="mt-2 text-sm" style={{ color: 'var(--cn-fg-muted)' }}>
-          AI support that hands off to your team.
+          Live chat for your website.
         </p>
       </header>
 
@@ -115,6 +116,13 @@ export default function LoginPage() {
           Email me a sign-in link
         </button>
       </form>
+
+      <p className="text-xs">
+        New here?{' '}
+        <Link href="/signup" className="underline underline-offset-2">
+          Create an account
+        </Link>
+      </p>
 
       {/* Announced to assistive technology without stealing focus (docs/17 § Accessibility). */}
       <p

@@ -46,8 +46,9 @@ const serverEnvObject = z.object({
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().min(1),
 
-  // Redis
-  REDIS_URL: z.string().min(1),
+  // Redis. Empty runs live chat without it, on a single web process and a single worker; the AI
+  // pipeline (crawling, embedding) still needs it.
+  REDIS_URL: optionalString,
   REDIS_PREFIX: z.string().min(1).default('{cn}'),
 
   // Qdrant (E3)

@@ -157,6 +157,7 @@ test('sign up, connect a key, teach the bot, embed it, and a visitor gets a cite
       embeddingModel: 'text-embedding-3-small',
       chatKeyId,
       embeddingKeyId,
+      aiEnabled: true,
       strictness: 'strict',
       cache: { enabled: false, ttlHours: 24 },
     },
@@ -213,7 +214,12 @@ test('sign up, connect a key, teach the bot, embed it, and a visitor gets a cite
 
   // 8. The owner sees the exchange in the dashboard.
   await page.goto(`/app/bots/${botId}/conversations`);
-  await page.getByRole('button', { name: 'Open' }).first().click();
+  await page
+    .getByRole('region', { name: 'Conversations' })
+    .getByRole('listitem')
+    .first()
+    .getByRole('link')
+    .click();
   await expect(page.getByText('What is your refund policy?').first()).toBeVisible({
     timeout: 10_000,
   });

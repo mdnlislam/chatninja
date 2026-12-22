@@ -47,7 +47,7 @@ export default async function HostedBotPage({ params }: PageProps) {
       <div className="flex max-w-md flex-col items-center gap-2 text-center">
         <h1 className="text-xl font-medium tracking-tight text-balance">{config.name}</h1>
         <p className="text-sm" style={{ color: 'var(--cn-fg-muted)' }}>
-          {config.welcome === '' ? `Ask ${hosted.accountName} anything.` : config.welcome}
+          {config.welcome === '' ? `Send ${hosted.accountName} a message.` : config.welcome}
         </p>
       </div>
 

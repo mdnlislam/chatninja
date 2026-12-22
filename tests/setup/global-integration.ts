@@ -52,6 +52,8 @@ export default async function setup(): Promise<() => Promise<void>> {
   await execFileAsync('pnpm', ['--filter', '@chatninja/db', 'migrate:up'], {
     env: { ...process.env, MONGODB_DB: TEST_DB_NAME },
     maxBuffer: 10 * 1024 * 1024,
+    // On Windows pnpm is a .cmd shim, which only a shell can start.
+    shell: process.platform === 'win32',
   });
 
   return async () => {

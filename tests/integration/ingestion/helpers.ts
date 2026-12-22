@@ -38,6 +38,7 @@ export async function seedIngestTenant(): Promise<IngestTenant> {
         _id: botId,
         accountId,
         name: 'Ingest bot',
+        aiEnabled: true,
         slug: `bot-${slug}`,
         status: 'published',
         createdAt: new Date(),

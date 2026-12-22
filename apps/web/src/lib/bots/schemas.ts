@@ -77,6 +77,10 @@ const handoffSchema = z.object({
   emails: z.array(z.email().max(320)).max(20),
   contactFormEnabled: z.boolean(),
   replyPromise: z.string().trim().min(1).max(120),
+  /** Optional so an API client written before it existed keeps working. */
+  unanswered: z
+    .object({ enabled: z.boolean(), afterMinutes: z.number().int().min(1).max(1440) })
+    .optional(),
 });
 
 export const createBotSchema = z.object({
@@ -113,6 +117,7 @@ export const updateBotSchema = z
     strictness: z.enum([...BOT_STRICTNESS]),
     fallbackText: z.string().trim().min(1).max(2000),
     guardrails: guardrailsSchema,
+    aiEnabled: z.boolean(),
     welcome: z.string().trim().max(2000),
     suggested: z.array(z.string().trim().min(1).max(200)).max(6),
     language: z.string().trim().min(2).max(16),

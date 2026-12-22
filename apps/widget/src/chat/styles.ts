@@ -152,7 +152,20 @@ export function panelStyles(): string {
 }
 
 .cn-row { display: flex; }
-.cn-row[data-from='visitor'] { justify-content: flex-end; }
+.cn-row[data-from='visitor'] { flex-direction: column; align-items: flex-end; }
+.cn-bubble .cn-author { margin: 0 0 2px; font-size: 12px; color: var(--cn-fg-muted); }
+.cn-retry {
+  border: 0;
+  background: transparent;
+  color: var(--cn-fg);
+  font: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  min-height: 32px;
+  padding: 0 4px;
+  cursor: pointer;
+}
 
 .cn-bubble {
   max-width: 85%;

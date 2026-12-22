@@ -13,7 +13,7 @@
  */
 import 'server-only';
 
-import { Account, Bot, runAsSystem, runWithTenant } from '@chatninja/db';
+import { Account, Bot, connect, runAsSystem, runWithTenant } from '@chatninja/db';
 
 import { publicBotConfig, type PublicBotConfig } from '@/lib/bots/serialize';
 
@@ -26,6 +26,7 @@ export async function loadHostedBot(
   accountSlug: string,
   botSlug: string,
 ): Promise<HostedBot | null> {
+  await connect();
   const account = await runAsSystem('hosted page: resolve account slug', () =>
     Account.findOne({ slug: accountSlug.toLowerCase(), deletedAt: null })
       .setOptions({ skipTenancy: true })

@@ -39,6 +39,8 @@ const messageSchema = new Schema(
     seq: { type: Number, required: true },
     clientMsgId: { type: String, maxlength: 128, default: null },
     from: { type: String, enum: MESSAGE_FROM, required: true },
+    /** The user who wrote an `agent` message. */
+    authorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     type: { type: String, enum: MESSAGE_TYPES, required: true, default: 'text' },
     content: { type: String, required: true, default: '' },
     citations: { type: [citationSchema], default: [] },

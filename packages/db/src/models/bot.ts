@@ -36,6 +36,7 @@ export const WIDGET_LAUNCHER_SHAPES = ['circle', 'pill'] as const;
 
 export const DEFAULT_WELCOME = 'Hi! Ask me anything about this site.';
 export const DEFAULT_REPLY_PROMISE = 'one business day';
+export const DEFAULT_UNANSWERED_MINUTES = 5;
 
 export const DEFAULT_FALLBACK_TEXT =
   "I don't have that in my knowledge base yet. Ask me something about this site, or I can connect you with a person.";
@@ -109,6 +110,11 @@ const botSchema = new Schema(
       ),
       default: () => ({}),
     },
+    /**
+     * False, the default, is plain live chat: visitor messages are stored for a person and
+     * no provider call is ever made, so no AI key is needed (docs/12 § States).
+     */
+    aiEnabled: { type: Boolean, default: false },
     welcome: { type: String, default: DEFAULT_WELCOME, maxlength: 2000 },
     suggested: { type: [String], default: [] },
 
@@ -161,6 +167,22 @@ const botSchema = new Schema(
           emails: { type: [String], default: [] },
           contactFormEnabled: { type: Boolean, default: true },
           replyPromise: { type: String, default: DEFAULT_REPLY_PROMISE, maxlength: 120 },
+          /** Email the team when a visitor has waited this long for a person (docs/12 § Notifications). */
+          unanswered: {
+            type: new Schema(
+              {
+                enabled: { type: Boolean, default: true },
+                afterMinutes: {
+                  type: Number,
+                  default: DEFAULT_UNANSWERED_MINUTES,
+                  min: 1,
+                  max: 1440,
+                },
+              },
+              { _id: false, tenancy: false },
+            ),
+            default: () => ({}),
+          },
         },
         { _id: false, tenancy: false },
       ),

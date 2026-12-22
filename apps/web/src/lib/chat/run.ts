@@ -36,11 +36,21 @@ import {
 import { env, logger } from '@chatninja/shared';
 import type { Types } from 'mongoose';
 
+import {
+  appendAiMessage,
+  appendVisitorMessage,
+  armUnansweredAlert,
+  needsHuman,
+  type MessageCitation,
+} from './messages';
+
+import type { BotRecord } from '@/lib/bots/serialize';
+
 export type ChatEvent =
   | { event: 'token'; text: string }
   /** Swap everything streamed so far for `text` (the post-checked answer). */
   | { event: 'replace'; text: string }
-  | { event: 'citations'; citations: CachedCitation[] }
+  | { event: 'citations'; citations: MessageCitation[] }
   /**
    * Every chunk retrieval considered, with its score — the "why this answer" panel of
    * docs/09 § Bots → Playground. Emitted ONLY when the caller asked for it and holds a
@@ -60,15 +70,6 @@ export interface RetrievalDebugChunk {
   score: number;
   authoritative: boolean;
   content: string;
-}
-
-interface CachedCitation {
-  chunkId: string;
-  documentId: string;
-  title: string | null;
-  url: string | null;
-  snippet: string;
-  score: number;
 }
 
 export interface ChatTurnInput {
@@ -97,7 +98,7 @@ export function setChatGateway(next?: {
   resolveChatKey = next?.resolveKey ?? defaultResolveKey;
 }
 
-function toCitation(chunk: KnowledgeChunk): CachedCitation {
+function toCitation(chunk: KnowledgeChunk): MessageCitation {
   return {
     chunkId: chunk.chunkId,
     documentId: chunk.documentId,
@@ -108,51 +109,11 @@ function toCitation(chunk: KnowledgeChunk): CachedCitation {
   };
 }
 
-async function appendMessage(options: {
-  conversationId: Types.ObjectId;
-  botId: Types.ObjectId;
-  from: 'visitor' | 'ai';
-  content: string;
-  clientMsgId?: string | null;
-  citations?: CachedCitation[];
-  model?: string | null;
-  tokensIn?: number | null;
-  tokensOut?: number | null;
-  cacheHit?: boolean;
-  latencyMs?: number | null;
-}): Promise<{ id: string; seq: number }> {
-  const updated = await Conversation.findByIdAndUpdate(
-    options.conversationId,
-    {
-      $inc: { seqCounter: 1 },
-      $set: { lastMessageAt: new Date(), lastText: options.content.slice(0, 500) },
-    },
-    { returnDocument: 'after' },
-  );
-  if (!updated) throw new Error('conversation disappeared');
-  const seq = updated.seqCounter;
-  const [row] = await Message.create([
-    {
-      conversationId: options.conversationId,
-      botId: options.botId,
-      seq,
-      from: options.from,
-      type: 'text',
-      content: options.content,
-      ...(options.clientMsgId ? { clientMsgId: options.clientMsgId } : {}),
-      citations: options.citations ?? [],
-      model: options.model ?? null,
-      tokensIn: options.tokensIn ?? null,
-      tokensOut: options.tokensOut ?? null,
-      cacheHit: options.cacheHit ?? false,
-      latencyMs: options.latencyMs ?? null,
-    },
-  ]);
-  return { id: row!._id.toHexString(), seq };
-}
-
 async function loadHistory(conversationId: Types.ObjectId): Promise<ChatMessage[]> {
-  const rows = await Message.find({ conversationId, from: { $in: ['visitor', 'ai'] } })
+  const rows = await Message.find({
+    conversationId,
+    from: { $in: ['visitor', 'ai', 'agent'] },
+  })
     .sort({ seq: -1 })
     .limit(8)
     .lean();
@@ -175,21 +136,24 @@ async function loadHistory(conversationId: Types.ObjectId): Promise<ChatMessage[
  */
 async function enterHandoff(options: {
   conversationId: Types.ObjectId;
-  botId: Types.ObjectId;
+  bot: BotRecord;
   reason: HandoffReason;
+  /** The visitor message a person now has to answer. */
+  seq: number;
 }): Promise<void> {
   const claimed = await Conversation.findOneAndUpdate(
     // Compare-and-set on the state: two rapid messages must not enqueue two notifications.
     { _id: options.conversationId, state: { $ne: 'handoff' } },
-    { $set: { state: 'handoff', handoffAt: new Date() } },
+    { $set: { state: 'handoff', handoffAt: new Date() }, $inc: { unreadForAgents: 1 } },
   ).setOptions({ returnDocument: 'after', lean: true });
   if (!claimed) return;
 
   await enqueue('notify.handoff', {
     conversationId: options.conversationId.toHexString(),
-    botId: options.botId.toHexString(),
+    botId: options.bot._id.toHexString(),
     reason: options.reason,
   });
+  await armUnansweredAlert(options.bot, options.conversationId, options.seq);
 }
 
 /** Whether the bot's last answer in this conversation was the fallback (docs/10 trigger 2). */
@@ -202,6 +166,19 @@ async function previousAnswerWasFallback(
     .select('content')
     .lean();
   return last?.content.trim() === fallbackText.trim();
+}
+
+/** Ends a turn whose answer was dropped because a person replied while it was generated. */
+function* takenOver(visitorMessage: { id: string; seq: number }): Generator<ChatEvent> {
+  yield { event: 'replace', text: '' };
+  yield { event: 'citations', citations: [] };
+  yield {
+    event: 'done',
+    messageId: visitorMessage.id,
+    seq: visitorMessage.seq,
+    tokens: 0,
+    cacheHit: false,
+  };
 }
 
 export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEvent> {
@@ -219,42 +196,6 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
       : "I don't have that in my knowledge base yet.";
   const contentVersion = bot.contentVersion ?? 0;
   const cacheOn = bot.cache?.enabled !== false && !containsIdentifiedData(input.message);
-
-  if (input.clientMsgId) {
-    const existing = await Message.findOne({
-      clientMsgId: input.clientMsgId,
-      from: 'visitor',
-    }).lean();
-    if (existing) {
-      const reply = await Message.findOne({
-        conversationId: existing.conversationId,
-        seq: existing.seq + 1,
-        from: 'ai',
-      }).lean();
-      if (reply) {
-        yield { event: 'token', text: reply.content };
-        yield {
-          event: 'citations',
-          citations: (reply.citations ?? []).map((c) => ({
-            chunkId: c.chunkId,
-            documentId: c.documentId,
-            title: c.title ?? null,
-            url: c.url ?? null,
-            snippet: c.snippet,
-            score: c.score,
-          })),
-        };
-        yield {
-          event: 'done',
-          messageId: reply._id.toHexString(),
-          seq: reply.seq,
-          tokens: reply.tokensOut ?? 0,
-          cacheHit: true,
-        };
-        return;
-      }
-    }
-  }
 
   let conversation = await Conversation.findOne({ botId: bot._id, visitorSid: input.sid });
   if (!conversation) {
@@ -278,13 +219,44 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
     return;
   }
 
-  const visitorMessage = await appendMessage({
+  const visitorMessage = await appendVisitorMessage({
+    bot,
     conversationId: conversation._id,
-    botId: bot._id,
-    from: 'visitor',
     content: input.message,
     clientMsgId: input.clientMsgId ?? null,
   });
+
+  // A retry of a turn that was already answered replays the answer instead of paying for it
+  // twice. A retry that never got one falls through and is answered now.
+  if (visitorMessage.duplicate) {
+    const reply = await Message.findOne({
+      conversationId: conversation._id,
+      seq: visitorMessage.seq + 1,
+      from: 'ai',
+    }).lean();
+    if (reply) {
+      yield { event: 'token', text: reply.content };
+      yield {
+        event: 'citations',
+        citations: (reply.citations ?? []).map((c) => ({
+          chunkId: c.chunkId,
+          documentId: c.documentId,
+          title: c.title ?? null,
+          url: c.url ?? null,
+          snippet: c.snippet,
+          score: c.score,
+        })),
+      };
+      yield {
+        event: 'done',
+        messageId: reply._id.toHexString(),
+        seq: reply.seq,
+        tokens: reply.tokensOut ?? 0,
+        cacheHit: true,
+      };
+      return;
+    }
+  }
 
   const triggers = {
     onRequest: bot.handoff?.triggers?.onRequest !== false,
@@ -298,8 +270,9 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
    * provider call is made for a conversation a person now owns. `done` still goes out with
    * no preceding token, which is how the widget knows to stop waiting without drawing an
    * empty reply bubble, and it carries no second handoff event — the card stays shown once.
+   * A bot with the AI switched off takes the same exit on every message.
    */
-  if (conversation.state === 'handoff') {
+  if (needsHuman(bot, visitorMessage.state)) {
     yield {
       event: 'done',
       messageId: visitorMessage.id,
@@ -320,8 +293,9 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
   if (immediate) {
     await enterHandoff({
       conversationId: conversation._id,
-      botId: bot._id,
+      bot,
       reason: immediate,
+      seq: visitorMessage.seq,
     });
     yield { event: 'handoff', reason: immediate };
     yield {
@@ -339,15 +313,18 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
     if (cached) {
       yield { event: 'token', text: cached.text };
       yield { event: 'citations', citations: cached.citations };
-      const saved = await appendMessage({
+      const saved = await appendAiMessage({
         conversationId: conversation._id,
         botId: bot._id,
-        from: 'ai',
         content: cached.text,
         citations: cached.citations,
         cacheHit: true,
         latencyMs: Date.now() - startedAt,
       });
+      if (!saved) {
+        yield* takenOver(visitorMessage);
+        return;
+      }
       yield { event: 'done', messageId: saved.id, seq: saved.seq, tokens: 0, cacheHit: true };
       return;
     }
@@ -402,13 +379,16 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
   if (strictness === 'strict' && !retrieved.grounded) {
     // Read BEFORE this turn's fallback is written, or it would compare against itself.
     const repeated = await previousAnswerWasFallback(conversation._id, fallbackText);
-    const saved = await appendMessage({
+    const saved = await appendAiMessage({
       conversationId: conversation._id,
       botId: bot._id,
-      from: 'ai',
       content: fallbackText,
       latencyMs: Date.now() - startedAt,
     });
+    if (!saved) {
+      yield* takenOver(visitorMessage);
+      return;
+    }
     yield { event: 'token', text: fallbackText };
     yield { event: 'citations', citations: [] };
     yield { event: 'done', messageId: saved.id, seq: saved.seq, tokens: 0, cacheHit: false };
@@ -416,8 +396,9 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
     if (triggers.onDoubleFallback && repeated) {
       await enterHandoff({
         conversationId: conversation._id,
-        botId: bot._id,
+        bot,
         reason: 'double_fallback',
+        seq: visitorMessage.seq,
       });
       yield { event: 'handoff', reason: 'double_fallback' };
     }
@@ -536,10 +517,9 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
   }
 
   yield { event: 'citations', citations };
-  const saved = await appendMessage({
+  const saved = await appendAiMessage({
     conversationId: conversation._id,
     botId: bot._id,
-    from: 'ai',
     content: checked.text,
     citations,
     model: bot.model ?? 'gpt-4o-mini',
@@ -547,6 +527,10 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
     cacheHit: false,
     latencyMs: Date.now() - startedAt,
   });
+  if (!saved) {
+    yield* takenOver(visitorMessage);
+    return;
+  }
 
   /*
    * A fallback is never cached. Caching it would pin "I don't know" to that question for
@@ -579,8 +563,9 @@ export async function* runChatTurn(input: ChatTurnInput): AsyncGenerator<ChatEve
   ) {
     await enterHandoff({
       conversationId: conversation._id,
-      botId: bot._id,
+      bot,
       reason: 'double_fallback',
+      seq: visitorMessage.seq,
     });
     yield { event: 'handoff', reason: 'double_fallback' };
   }

@@ -21,10 +21,25 @@ import {
 import { Queue, type JobsOptions } from 'bullmq';
 import { Redis } from 'ioredis';
 
+import { MemoryRedis } from './memoryRedis';
+
 let connection: Redis | undefined;
+
+/** False when REDIS_URL is empty: no queues, and counters kept in memory. */
+export function hasRedis(): boolean {
+  return env().REDIS_URL !== '';
+}
+
+/** On globalThis because Next bundles this module once per route; they must share counters. */
+const MEMORY_KEY = Symbol.for('cn.memoryRedis');
+const memoryHolder = globalThis as typeof globalThis & { [MEMORY_KEY]?: MemoryRedis };
 
 /** BullMQ requires `maxRetriesPerRequest: null` on its connection. */
 export function redis(): Redis {
+  if (!hasRedis()) {
+    // It implements the commands the request path uses; queues are refused before this point.
+    return (memoryHolder[MEMORY_KEY] ??= new MemoryRedis()) as unknown as Redis;
+  }
   connection ??= new Redis(env().REDIS_URL, { maxRetriesPerRequest: null });
   return connection;
 }
@@ -37,6 +52,7 @@ const queues = new Map<QueueName, Queue>();
  * 0 and I1 complete after the first page.
  */
 export function bullmqConnection(): Redis {
+  if (!hasRedis()) throw new Error('Set REDIS_URL: background jobs need Redis.');
   return redis().duplicate();
 }
 
@@ -72,6 +88,7 @@ const JOB_QUEUES: Record<JobName, QueueName> = {
   'embed.document': 'embed',
   'purge.source': 'purge',
   'notify.handoff': 'notify',
+  'notify.unanswered': 'notify',
 };
 
 export async function enqueue<N extends JobName>(
@@ -90,12 +107,32 @@ export async function enqueue<N extends JobName>(
     requestId: data.requestId ?? context?.requestId,
   });
 
+  // Without Redis the worker finds unanswered conversations in MongoDB by itself.
+  if (!hasRedis() && JOB_QUEUES[jobName] === 'notify') return '';
+
   const job = await getQueue(JOB_QUEUES[jobName]).add(jobName, payload, options);
   return job.id ?? '';
 }
 
+/**
+ * Schedules the "nobody has replied" email. More attempts than the default because this is
+ * the message that stops a customer being ignored: a mail outage of a few minutes must
+ * delay it, not lose it.
+ */
+export async function scheduleUnansweredAlert(
+  data: { conversationId: string; botId: string; seq: number },
+  afterMinutes: number,
+): Promise<void> {
+  await enqueue('notify.unanswered', data, {
+    delay: afterMinutes * 60_000,
+    attempts: 8,
+    backoff: { type: 'exponential', delay: 30_000 },
+  });
+}
+
 /** Queue depth per queue, for the docs/03 § Observability metric and alert. */
 export async function queueDepths(): Promise<Record<QueueName, number>> {
+  if (!hasRedis()) return {} as Record<QueueName, number>;
   const entries = await Promise.all(
     QUEUE_NAMES.map(async (name) => {
       const counts = await getQueue(name).getJobCounts('waiting', 'active', 'delayed', 'failed');

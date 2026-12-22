@@ -259,6 +259,7 @@ describe('E4 retrieval R1–R6', () => {
       const [empty] = await Bot.create([
         {
           name: 'Empty',
+          aiEnabled: true,
           slug: `empty-${randomUUID().slice(0, 8)}`,
           status: 'published',
           strictness: 'strict',

@@ -21,7 +21,7 @@ Specs: `docs/12-inbox-realtime.md` (E9–E11), `docs/10-handoff-v1.md` (E7), `do
   - `/visitor` namespace (signed visitor token) and `/agent` namespace (session/JWT).
   - Tenant-scoped rooms: `tenant:{accountId}`, `conv:{id}`, `visitor:{sid}`, `agent:{userId}`.
   - Reconnect replay: client sends `{convId: lastSeq}`, server replays events with `seq > lastSeq`.
-- [ ] **2. Agent reply path.** No write route exists for a human message. Needed:
+- [x] **2. Agent reply path** (2026-12-22, `state=handoff` instead of `aiSuppressed`).
       `POST /api/v1/bots/:id/conversations/:cid/messages`.
   - Atomic `$inc` on `conversations.seqCounter`.
   - Sets `aiSuppressed`; aborts any in-flight AI stream for that conversation.
@@ -30,11 +30,11 @@ Specs: `docs/12-inbox-realtime.md` (E9–E11), `docs/10-handoff-v1.md` (E7), `do
       to sockets directly. It persists, and the realtime service publishes from the change
       stream via Redis. Neither the collection nor the listener exists. Needs a migration
       and an entry in `MODELS_WITH_MIGRATIONS`.
-- [ ] **4. Widget live mode.** The widget only speaks SSE to `/chat`.
+- [x] **4. Widget live mode** (2026-12-22, by polling `POST /api/v1/chat/events`; no socket yet).
   - Open a socket after handoff; receive agent messages; send messages that skip the AI.
   - Long-poll fallback: `GET /api/v1/conversations/:id/events?since=seq`.
   - Re-run the W-suite and keep the bundle budgets (W4).
-- [ ] **5. Minimal dashboard inbox.** The conversations page is a read-only viewer.
+- [x] **5. Minimal dashboard inbox** (2026-12-22, by polling).
       Needs a thread with a composer and live updates. This is the stripped-down core of
       E10, without the three-pane layout, macros and shortcuts.
 - [ ] **6. Conversation states.** The model only has `open | handoff | closed`. The full

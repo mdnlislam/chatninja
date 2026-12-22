@@ -23,6 +23,7 @@ export interface BotSummary {
   strictness: 'strict' | 'balanced' | 'permissive';
   fallbackText: string;
   guardrails: { blockedTopics: string[]; noCompetitors: boolean; noLegalMedical: boolean };
+  aiEnabled: boolean;
   welcome: string;
   suggested: string[];
   language: string;
@@ -45,6 +46,7 @@ export interface BotSummary {
     emails: string[];
     contactFormEnabled: boolean;
     replyPromise: string;
+    unanswered: { enabled: boolean; afterMinutes: number };
   };
   cache: { enabled: boolean; ttlHours: number };
   rateLimit: { perVisitorPer10m: number };
@@ -119,7 +121,20 @@ export interface ConversationSummary {
   messageCount: number;
   lastText: string | null;
   lastMessageAt: string | null;
+  unread: number;
   feedback: number;
+  createdAt: string;
+}
+
+export interface ConversationDetail {
+  id: string;
+  channel: string;
+  state: 'open' | 'handoff' | 'closed';
+  /** A person, not the AI, answers this conversation. */
+  human: boolean;
+  unread: number;
+  contact: { name: string | null; email: string | null };
+  pageUrl: string | null;
   createdAt: string;
 }
 

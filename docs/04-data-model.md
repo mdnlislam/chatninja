@@ -35,7 +35,7 @@ Index `(accountId, kind)`.
 > set below; they must not rename or repurpose those six. `models.meta.test.ts` asserts the
 > exact path set.
 
-`accountId`, `clientAccountId?`, `name`, `slug` (unique per account), `status` (`draft|published|archived`), `chatKeyId`, `embeddingKeyId`, `provider`, `model`, `embeddingModel`, `temperature` (default 0.3), `systemPrompt`, `template` (`support|sales|docs|ecommerce|custom`), `persona` (`{name, avatarUrl}`), `strictness` (`strict|balanced|permissive`), `fallbackText`, `guardrails` (`{blockedTopics[], noCompetitors, noLegalMedical}`), `welcome`, `suggested[]`, `language` (`auto|<iso>`), `badgeVisible`, `aiEnabled` (v1.1), `handoff` (`{triggers: {onRequest, onDoubleFallback, keywords[]}, slackEnabled, emails[], contactFormEnabled, replyPromise}`), `slackWebhookSecret` (encrypted, `select: false`), `theme` (widget theming object), `allowedOrigins[]`, `contentVersion`, `cache` (`{enabled, ttlHours}`), `rateLimit` (`{perVisitorPer10m}`), `typingPreview` (v1.2, default false), `stats` (`{characters, pages, chunks}`).
+`accountId`, `clientAccountId?`, `name`, `slug` (unique per account), `status` (`draft|published|archived`), `chatKeyId`, `embeddingKeyId`, `provider`, `model`, `embeddingModel`, `temperature` (default 0.3), `systemPrompt`, `template` (`support|sales|docs|ecommerce|custom`), `persona` (`{name, avatarUrl}`), `strictness` (`strict|balanced|permissive`), `fallbackText`, `guardrails` (`{blockedTopics[], noCompetitors, noLegalMedical}`), `welcome`, `suggested[]`, `language` (`auto|<iso>`), `badgeVisible`, `aiEnabled` (default false = only people answer), `handoff` (`{triggers: {onRequest, onDoubleFallback, keywords[]}, slackEnabled, emails[], contactFormEnabled, replyPromise, unanswered: {enabled, afterMinutes}}`), `slackWebhookSecret` (encrypted, `select: false`), `theme` (widget theming object), `allowedOrigins[]`, `contentVersion`, `cache` (`{enabled, ttlHours}`), `rateLimit` (`{perVisitorPer10m}`), `typingPreview` (v1.2, default false), `stats` (`{characters, pages, chunks}`).
 
 > **Amended by E5.** docs/04 originally listed a plain `handoff.slackWebhookUrl`. A Slack
 > incoming-webhook URL is a bearer credential — anyone holding it can post into the
@@ -57,7 +57,7 @@ Indexes `(sourceId)`, `(botId, hash)`.
 Indexes `(botId, documentId, ord)`, `qdrantId` unique. Text index on `content` for fallback search.
 
 ## conversations
-`botId`, `accountId`, `contactId?` (v1.1), `channel` (`widget|hosted|api|whatsapp|slack|...`), `visitorSid`, `identified?` (`{externalId, email, verified}`), `state` (v1.0: `open|handoff|closed`; v1.1: `ai_handling|handoff_requested|assigned|human_handling|snoozed|resolved|reopened`), `assigneeId?`, `tags[]`, `seqCounter` (int), `lastMessageAt`, `lastText`, `firstResponseAt?`, `resolvedAt?`, `snoozeUntil?`, `handoffAt?`, `identifiers[]`, `pageUrl`, `locale`, `country?`, `unreadForAgents` (int), `rating?` (`{score, comment}`).
+`botId`, `accountId`, `contactId?` (v1.1), `channel` (`widget|hosted|api|whatsapp|slack|...`), `visitorSid`, `identified?` (`{externalId, email, verified}`), `state` (v1.0: `open|handoff|closed`; v1.1: `ai_handling|handoff_requested|assigned|human_handling|snoozed|resolved|reopened`), `assigneeId?`, `tags[]`, `seqCounter` (int), `lastMessageAt`, `lastText`, `firstResponseAt?`, `resolvedAt?`, `snoozeUntil?`, `handoffAt?`, `identifiers[]`, `pageUrl`, `locale`, `country?`, `unreadForAgents` (int), `pendingAlertSeq?` (the visitor message an unanswered-email job is queued for), `rating?` (`{score, comment}`).
 Indexes `(accountId, state, lastMessageAt)`, `(accountId, assigneeId, state)`, `(botId, lastMessageAt)`, `identifiers`, text `(lastText)`.
 
 > **Amended by E5.** `aiSuppressed` is not implemented. `state === 'handoff'` already is
@@ -152,7 +152,7 @@ succeed. Tenancy-exempt: looked up before a session exists.
 - `trial:{accountId}` counter.
 - BullMQ queues: `crawl`, `parse`, `embed`, `notify`, `purge`, `reconcile`, `export`, `import`, `webhook`.
   Job names: `source.ingest`, `crawl.page` (crawl) · `parse.source` (parse) ·
-  `embed.document` (embed) · `notify.handoff` (notify) · `purge.source` (purge) ·
+  `embed.document` (embed) · `notify.handoff`, `notify.unanswered` (notify) · `purge.source` (purge) ·
   `dek.rewrap` (reconcile).
 
 ## Invariants

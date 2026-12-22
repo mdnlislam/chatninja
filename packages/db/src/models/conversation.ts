@@ -27,6 +27,16 @@ const conversationSchema = new Schema(
     },
     state: { type: String, enum: CONVERSATION_STATES, required: true, default: 'open' },
     seqCounter: { type: Number, required: true, default: 0 },
+    handoffAt: { type: Date, default: null },
+    /** Visitor messages waiting for a person. Cleared when an agent reads or replies. */
+    unreadForAgents: { type: Number, required: true, default: 0 },
+    /**
+     * The `seq` of the visitor message that armed the pending "nobody has replied" email, or
+     * null when none is pending. One field is both the lock (one pending email per
+     * conversation) and the cancel switch: a reply nulls it, and the delayed job sends only
+     * while it still holds the seq the job was created for.
+     */
+    pendingAlertSeq: { type: Number, default: null },
     lastMessageAt: { type: Date, default: null },
     lastText: { type: String, maxlength: 500, default: null },
     summary: { type: String, default: null },

@@ -208,8 +208,13 @@ function start(target: Window): void {
 
     // docs/08 § Embed: a 5 s idle prefetch, so the first open is instant. `requestIdleCallback`
     // where it exists, because this must never compete with the customer's own work.
+    // A returning visitor's panel is also mounted, closed, so a reply can light the badge.
     const prefetch = (): void => {
-      void loadChatBundle(doc, bundleBase).catch(() => undefined);
+      void loadChatBundle(doc, bundleBase)
+        .then(() => {
+          if (target.localStorage.getItem(`_cn_sid:${botId}`)) mountPanel();
+        })
+        .catch(() => undefined);
     };
     const idle = (target as { requestIdleCallback?: (callback: () => void) => void })
       .requestIdleCallback;

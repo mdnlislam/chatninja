@@ -38,6 +38,26 @@ async function signUpAndIn(page: Page): Promise<{ email: string }> {
   return { email };
 }
 
+/** Creates a bot through the dialog and, for the AI screens, switches the AI on. */
+async function createBot(page: Page, name: string, options: { ai: boolean }): Promise<void> {
+  await page.getByRole('button', { name: 'Create your first bot' }).click();
+  await page.getByLabel('Name').fill(name);
+  await page.getByRole('button', { name: 'Create bot' }).click();
+  await page.waitForURL('**/app/bots/*/embed');
+  if (!options.ai) return;
+
+  const url = new URL(page.url());
+  const botId = url.pathname.split('/')[3]!;
+  const csrf = (await page.context().cookies()).find((cookie) => cookie.name === '_cn_csrf');
+  const patched = await page.request.patch(`/api/v1/bots/${botId}`, {
+    headers: { origin: url.origin, 'x-cn-csrf': decodeURIComponent(csrf!.value) },
+    data: { aiEnabled: true },
+  });
+  expect(patched.ok(), await patched.text()).toBe(true);
+  await page.goto(`/app/bots/${botId}`);
+  await page.waitForURL('**/app/bots/*/sources');
+}
+
 async function expectNoAxeViolations(page: Page): Promise<void> {
   const results = await new AxeBuilder({ page }).withTags(WCAG_AA).analyze();
   // The failing NODE, not just the rule: "color-contrast failed somewhere on this page" is
@@ -51,20 +71,32 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
   ).toEqual([]);
 }
 
-test('D1: a new account can create a bot, add a source and copy the embed snippet', async ({
+test('D1: a new account can create a live chat bot and copy the embed snippet', async ({
   page,
 }) => {
   await signUpAndIn(page);
 
   // The empty state names the next action, rather than leaving a new user on a blank page.
   await expect(page.getByText('No bots yet')).toBeVisible();
-  await page.getByRole('button', { name: 'Create your first bot' }).click();
+  await createBot(page, 'My shop', { ai: false });
 
-  await page.getByLabel('Name').fill('Support assistant');
-  await page.getByRole('button', { name: 'Create bot' }).click();
+  // It lands on the snippet, already published, with no AI screen in the way.
+  await expect(page.getByText('window.CN_BOT_ID')).toBeVisible();
+  await expect(page.getByText('/widget/v1/cn.js')).toBeVisible();
+  await expect(page.getByText('published', { exact: true })).toBeVisible();
+  const tabs = page.getByRole('navigation', { name: 'Bot sections' });
+  await expect(tabs.getByRole('link')).toHaveText([
+    'Conversations',
+    'Embed',
+    'Replies',
+    'Leads',
+    'Settings',
+  ]);
+});
 
-  // Creating opens the workspace on Sources: an empty bot's next action is always content.
-  await page.waitForURL('**/app/bots/*/sources');
+test('D1: with the AI on, a source can be added', async ({ page }) => {
+  await signUpAndIn(page);
+  await createBot(page, 'Support assistant', { ai: true });
   await expect(page.getByRole('heading', { name: 'Add content' })).toBeVisible();
 
   // The bot has no embedding key, and the page says so rather than accepting a source that
@@ -74,29 +106,13 @@ test('D1: a new account can create a bot, add a source and copy the embed snippe
   await page.getByLabel('Start URL').fill('https://example.com');
   await page.getByRole('button', { name: 'Add source' }).click();
   await expect(page.getByRole('cell', { name: 'example.com' })).toBeVisible();
-
-  // Publish, then copy the snippet. Scoped to the workspace nav: the sidebar has a
-  // "Settings" link too, and an unscoped locator matches both.
-  const tabs = page.getByRole('navigation', { name: 'Bot sections' });
-  await tabs.getByRole('link', { name: 'Settings' }).click();
-  await page.getByLabel('Status').selectOption('published');
-  await page.getByRole('button', { name: 'Save settings' }).click();
-  await expect(page.getByText('Settings saved')).toBeVisible();
-
-  await tabs.getByRole('link', { name: 'Embed' }).click();
-  const snippet = page.getByText('window.CN_BOT_ID');
-  await expect(snippet).toBeVisible();
-  await expect(page.getByText('/widget/v1/cn.js')).toBeVisible();
 });
 
 test('D2: the playground carries a strictness override without changing the bot', async ({
   page,
 }) => {
   await signUpAndIn(page);
-  await page.getByRole('button', { name: 'Create your first bot' }).click();
-  await page.getByLabel('Name').fill('Strictness bot');
-  await page.getByRole('button', { name: 'Create bot' }).click();
-  await page.waitForURL('**/app/bots/*/sources');
+  await createBot(page, 'Strictness bot', { ai: true });
 
   // The bot's saved strictness is Balanced by default.
   const tabs = page.getByRole('navigation', { name: 'Bot sections' });
@@ -113,10 +129,7 @@ test('D2: the playground carries a strictness override without changing the bot'
 
 test('D3: a question can be turned into an authoritative Q&A source', async ({ page }) => {
   await signUpAndIn(page);
-  await page.getByRole('button', { name: 'Create your first bot' }).click();
-  await page.getByLabel('Name').fill('Q and A bot');
-  await page.getByRole('button', { name: 'Create bot' }).click();
-  await page.waitForURL('**/app/bots/*/sources');
+  await createBot(page, 'Q and A bot', { ai: true });
 
   await page.getByLabel('Type').selectOption('qna');
   await page.getByLabel('Question').fill('Do you offer refunds?');
@@ -135,9 +148,8 @@ test('every dashboard screen passes axe at AA', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Create your first bot' }).click();
   await expectNoAxeViolations(page);
-  await page.getByLabel('Name').fill('Axe bot');
-  await page.getByRole('button', { name: 'Create bot' }).click();
-  await page.waitForURL('**/app/bots/*/sources');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await createBot(page, 'Axe bot', { ai: true });
 
   const tabs = page.getByRole('navigation', { name: 'Bot sections' });
   for (const tab of [

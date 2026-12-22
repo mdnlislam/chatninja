@@ -21,6 +21,8 @@ import { assertKeyUsable } from '@/lib/bots/queries';
 import { createBotSchema } from '@/lib/bots/schemas';
 import { serializeBot, type BotRecord } from '@/lib/bots/serialize';
 
+const LIVE_CHAT_WELCOME = 'Hi! How can we help? Send us a message and we will reply here.';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -63,6 +65,8 @@ export const POST = withApi(
     await assertKeyUsable(ctx.body.chatKeyId ?? null, 'chat');
     await assertKeyUsable(ctx.body.embeddingKeyId ?? null, 'embedding');
 
+    // A bot with no template is plain live chat: people answer, so nothing about it needs
+    // training before it can go live. The AI is off unless `aiEnabled` is patched on.
     // The template seeds the prompt, welcome and suggested questions once. Nothing reads
     // `bot.template` afterwards, so re-picking one later is a plain field overwrite.
     const template = botTemplate(ctx.body.template ?? 'support');
@@ -71,11 +75,12 @@ export const POST = withApi(
       {
         name: ctx.body.name,
         slug: ctx.body.slug,
-        status: ctx.body.status ?? 'draft',
+        status: ctx.body.status ?? (ctx.body.template ? 'draft' : 'published'),
         template: template.id,
         systemPrompt: template.systemPrompt,
-        welcome: template.welcome,
-        suggested: template.suggested,
+        ...(ctx.body.template
+          ? { welcome: template.welcome, suggested: template.suggested }
+          : { welcome: LIVE_CHAT_WELCOME }),
         ...(ctx.body.provider ? { provider: ctx.body.provider } : {}),
         ...(ctx.body.model ? { model: ctx.body.model } : {}),
         ...(ctx.body.embeddingModel ? { embeddingModel: ctx.body.embeddingModel } : {}),

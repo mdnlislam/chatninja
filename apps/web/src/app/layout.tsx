@@ -5,7 +5,7 @@ import './globals.css';
 
 export const metadata: Metadata = {
   title: 'Chat Ninja',
-  description: 'AI support that hands off to your team. Pay once. Unlimited seats. Your own key.',
+  description: 'Live chat for your website. Pay once. Unlimited seats.',
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

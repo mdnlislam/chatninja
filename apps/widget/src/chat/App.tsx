@@ -16,18 +16,23 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preac
 
 import type { ChatMountOptions } from '../types';
 
-import { frameString, sendFeedback, sendMessage, submitLead, type Citation } from './api';
+import {
+  fetchEvents,
+  frameString,
+  sendFeedback,
+  sendMessage,
+  submitLead,
+  type Citation,
+} from './api';
 import { renderMarkdown, safeHref } from './markdown';
+import { mergeEvents, readMark, saveReadMark, type Turn } from './transcript';
 
-interface Turn {
-  id: string;
-  from: 'visitor' | 'ai';
-  text: string;
-  citations: Citation[];
-  messageId: string | null;
-  feedback: 'up' | 'down' | null;
-  streaming: boolean;
-}
+/**
+ * How often to ask for new messages. Fast only while someone is waiting in front of an open
+ * panel for a person; the rest is background, on somebody else's website.
+ */
+const POLL_LIVE_MS = 3000;
+const POLL_IDLE_MS = 15_000;
 
 type Blocker = { kind: 'none' } | { kind: 'challenge' } | { kind: 'error'; message: string };
 
@@ -97,6 +102,19 @@ function LeadForm(props: {
   );
 }
 
+/** Whether the launcher has the panel open. The loader owns that and says so with `hidden`. */
+function useOpened(container: HTMLElement): boolean {
+  const [opened, setOpened] = useState(!container.hidden);
+  useEffect(() => {
+    const update = (): void => setOpened(!container.hidden);
+    const observer = new MutationObserver(update);
+    observer.observe(container, { attributes: true, attributeFilter: ['hidden'] });
+    update();
+    return () => observer.disconnect();
+  }, [container]);
+  return opened;
+}
+
 export function App(props: { options: ChatMountOptions; sid: string }): JSX.Element {
   const { options, sid } = props;
   const { config } = options;
@@ -104,14 +122,24 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
-  const [handedOff, setHandedOff] = useState(false);
-  const [leadSent, setLeadSent] = useState(false);
+  /** A person, not the AI, answers: the AI is off for this bot, or the chat was handed over. */
+  const [human, setHuman] = useState(!config.aiEnabled);
+  const [contactCaptured, setContactCaptured] = useState(false);
+  /** Turn count when the contact form was sent, so its confirmation leaves once chat moves on. */
+  const [leadSentAt, setLeadSentAt] = useState<number | null>(null);
   const [leadBusy, setLeadBusy] = useState(false);
   const [blocker, setBlocker] = useState<Blocker>({ kind: 'none' });
 
   const logRef = useRef<HTMLDivElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const opened = useOpened(options.container);
+  const busyRef = useRef(false);
+  /** Bumped per turn, so a poll that overlapped one is discarded rather than merged twice. */
+  const epoch = useRef(0);
+  const lastSeq = useRef(0);
+  const agentSeqs = useRef<number[]>([]);
 
   /*
    * Autoscroll, but only when the visitor is already at the bottom. Yanking the view down
@@ -132,35 +160,106 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
     [],
   );
 
+  const updateUnread = useCallback(() => {
+    if (!options.container.hidden) saveReadMark(window, options.botId, lastSeq.current);
+    const seen = readMark(window, options.botId);
+    options.onUnread(agentSeqs.current.filter((seq) => seq > seen).length);
+  }, [options]);
+
+  /*
+   * Fetches what this browser has not seen: the whole transcript on mount, then only what is
+   * newer than `lastSeq`. A failed request changes nothing, so after a network drop the next
+   * one picks up exactly where the last success ended.
+   */
+  const sync = useCallback(async (): Promise<void> => {
+    if (busyRef.current) return;
+    const started = epoch.current;
+    const since = lastSeq.current;
+    const delta = await fetchEvents({
+      apiUrl: options.apiUrl,
+      botId: options.botId,
+      sid,
+      since,
+    });
+    if (delta === null || epoch.current !== started || lastSeq.current !== since) return;
+
+    setHuman(delta.human);
+    if (delta.contactCaptured) setContactCaptured(true);
+    if (delta.messages.length === 0) return;
+
+    lastSeq.current = delta.messages[delta.messages.length - 1]!.seq;
+    const replies = delta.messages.filter((message) => message.from === 'agent');
+    agentSeqs.current.push(...replies.map((message) => message.seq));
+    setTurns((current) => mergeEvents(current, delta.messages));
+    updateUnread();
+    if (since > 0) {
+      for (const reply of replies) {
+        options.onEvent('message:received', { from: 'agent', text: reply.text });
+      }
+    }
+  }, [options, sid, updateUnread]);
+
+  useEffect(() => {
+    let timer = 0;
+    let stopped = false;
+    const loop = async (): Promise<void> => {
+      await sync();
+      // Closed with nothing ever said: there is nothing that could arrive.
+      if (stopped || (!opened && lastSeq.current === 0)) return;
+      const live = opened && human && !document.hidden;
+      timer = window.setTimeout(() => void loop(), live ? POLL_LIVE_MS : POLL_IDLE_MS);
+    };
+    const onVisible = (): void => {
+      if (!document.hidden) void sync();
+    };
+    updateUnread();
+    void loop();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [opened, human, sync, updateUnread]);
+
   const runTurn = useCallback(
-    async (text: string, turnstileToken?: string) => {
+    async (text: string, retryOf?: Turn) => {
       const trimmed = text.trim();
-      if (trimmed === '' || busy) return;
+      if (trimmed === '' || busyRef.current) return;
 
       setBlocker({ kind: 'none' });
+      busyRef.current = true;
+      epoch.current += 1;
       setBusy(true);
+      // A retry keeps its id: if the first attempt did arrive, the server returns that one.
+      const clientMsgId = retryOf?.clientMsgId ?? `${sid}-${String(Date.now())}`;
+      const blank = {
+        citations: [],
+        messageId: null,
+        seq: null,
+        feedback: null,
+        failed: false,
+      };
       const answerId = nextTurnId();
       setTurns((current) => [
-        ...current,
+        ...current.filter((turn) => turn.id !== retryOf?.id),
         {
+          ...blank,
           id: nextTurnId(),
           from: 'visitor',
           text: trimmed,
-          citations: [],
-          messageId: null,
-          feedback: null,
+          clientMsgId,
           streaming: false,
         },
-        {
-          id: answerId,
-          from: 'ai',
-          text: '',
-          citations: [],
-          messageId: null,
-          feedback: null,
-          streaming: true,
-        },
+        { ...blank, id: answerId, from: 'ai', text: '', clientMsgId: null, streaming: true },
       ]);
+      const markFailed = (): void => {
+        setTurns((current) =>
+          current.map((turn) =>
+            turn.clientMsgId === clientMsgId ? { ...turn, failed: true } : turn,
+          ),
+        );
+      };
 
       const patch = (update: Partial<Turn>): void => {
         setTurns((current) =>
@@ -168,6 +267,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
         );
       };
 
+      let answered = false;
       const controller = new AbortController();
       abortRef.current = controller;
 
@@ -177,13 +277,13 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           botId: options.botId,
           sid,
           message: trimmed,
-          clientMsgId: `${sid}-${String(Date.now())}`,
+          clientMsgId,
           channel: 'widget',
           pageUrl: window.location.href,
           signal: controller.signal,
-          ...(turnstileToken === undefined ? {} : { turnstileToken }),
         })) {
           if (frame.event === 'token') {
+            answered = true;
             const chunk = frameString(frame.data, 'text');
             setTurns((current) =>
               current.map((turn) =>
@@ -195,14 +295,15 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           } else if (frame.event === 'citations') {
             patch({ citations: (frame.data['citations'] ?? []) as Citation[] });
           } else if (frame.event === 'handoff') {
-            setHandedOff(true);
+            setHuman(true);
             options.onEvent('handoff:requested', { reason: frame.data['reason'] });
           } else if (frame.event === 'done') {
             patch({ streaming: false, messageId: frameString(frame.data, 'messageId') });
-            options.onEvent('message:received');
+            if (answered) options.onEvent('message:received');
           } else if (frame.event === 'error') {
             const code = frameString(frame.data, 'code', 'error');
             const message = frameString(frame.data, 'message', 'Something went wrong.');
+            if (frame.data['unsent'] === true) markFailed();
             // A rate limit is answerable — the visitor completes a challenge and retries —
             // so it gets its own state rather than an error the visitor can only stare at.
             setBlocker(
@@ -212,16 +313,17 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           }
         }
       } catch {
-        setBlocker({ kind: 'error', message: 'Could not reach the assistant. Please try again.' });
+        markFailed();
+        setBlocker({ kind: 'error', message: 'Could not send that. Please try again.' });
       } finally {
         patch({ streaming: false });
+        setTurns((current) => current.filter((turn) => turn.from !== 'ai' || turn.text !== ''));
+        busyRef.current = false;
         setBusy(false);
         abortRef.current = null;
       }
-
-      setTurns((current) => current.filter((turn) => turn.from !== 'ai' || turn.text !== ''));
     },
-    [busy, options, sid],
+    [options, sid],
   );
 
   const onVote = useCallback(
@@ -248,23 +350,39 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
         apiUrl: options.apiUrl,
         botId: options.botId,
         sid,
-        source: handedOff ? 'handoff' : 'form',
+        source: human ? 'handoff' : 'form',
         fields,
       }).then((ok) => {
         setLeadBusy(false);
         if (ok) {
-          setLeadSent(true);
+          setContactCaptured(true);
+          setLeadSentAt(turns.length);
           options.onEvent('lead:submitted', fields);
         } else {
           setBlocker({ kind: 'error', message: 'Could not send that. Please try again.' });
         }
       });
     },
-    [handedOff, options, sid],
+    [human, options, sid, turns.length],
   );
 
+  /** Sends the draft, or keeps it when a turn is still running: typed text is never dropped. */
+  const submitDraft = (): void => {
+    if (busyRef.current || draft.trim() === '') return;
+    setDraft('');
+    if (composerRef.current) composerRef.current.style.height = 'auto';
+    void runTurn(draft);
+  };
+
   const started = turns.length > 0;
-  const streamingNow = turns.some((turn) => turn.streaming);
+  const streamingNow = !human && turns.some((turn) => turn.streaming);
+  // The form is for reaching the visitor later; once someone has replied it is only in the way.
+  const askContact =
+    human &&
+    started &&
+    config.contactFormEnabled &&
+    !contactCaptured &&
+    !turns.some((turn) => turn.from === 'agent');
 
   return (
     <div class="cn-panel" data-position={config.theme.position}>
@@ -276,9 +394,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
         )}
         <div>
           <p class="cn-title">{config.persona.name === '' ? config.name : config.persona.name}</p>
-          <p class="cn-subtitle">
-            {handedOff ? 'A person will reply' : 'Usually replies instantly'}
-          </p>
+          <p class="cn-subtitle">{human ? 'A person will reply' : 'Usually replies instantly'}</p>
         </div>
         <div class="cn-header-spacer" />
         <button
@@ -313,71 +429,85 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           </div>
         )}
 
-        {turns.map((turn) => (
-          <div class="cn-row" data-from={turn.from} key={turn.id}>
-            <div class="cn-bubble">
-              {turn.text === '' && turn.streaming ? (
-                <span class="cn-typing" aria-hidden="true">
-                  <span />
-                  <span />
-                  <span />
-                </span>
-              ) : (
-                <>
-                  {renderMarkdown(turn.text)}
-                  {turn.streaming && <span class="cn-caret" aria-hidden="true" />}
-                </>
-              )}
+        {turns
+          // Nobody is "typing" when the reply comes from a person who has yet to see it.
+          .filter((turn) => !(human && turn.streaming && turn.text === ''))
+          .map((turn) => (
+            <div class="cn-row" data-from={turn.from} key={turn.id}>
+              <div class="cn-bubble">
+                {turn.from === 'agent' && config.aiEnabled && <p class="cn-author">Support team</p>}
+                {turn.text === '' && turn.streaming ? (
+                  <span class="cn-typing" aria-hidden="true">
+                    <span />
+                    <span />
+                    <span />
+                  </span>
+                ) : (
+                  <>
+                    {renderMarkdown(turn.text)}
+                    {turn.streaming && <span class="cn-caret" aria-hidden="true" />}
+                  </>
+                )}
 
-              {turn.from === 'ai' && !turn.streaming && turn.citations.length > 0 && (
-                <details class="cn-citations">
-                  <summary>Sources ({turn.citations.length})</summary>
-                  <ol>
-                    {turn.citations.map((citation) => (
-                      <li key={citation.chunkId}>
-                        {citation.url === null ? (
-                          (citation.title ?? citation.snippet.slice(0, 80))
-                        ) : (
-                          <a
-                            href={safeHref(citation.url) ?? undefined}
-                            target="_blank"
-                            rel="noopener noreferrer nofollow"
-                          >
-                            {citation.title ?? citation.url}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ol>
-                </details>
-              )}
+                {turn.from === 'ai' && !turn.streaming && turn.citations.length > 0 && (
+                  <details class="cn-citations">
+                    <summary>Sources ({turn.citations.length})</summary>
+                    <ol>
+                      {turn.citations.map((citation) => (
+                        <li key={citation.chunkId}>
+                          {citation.url === null ? (
+                            (citation.title ?? citation.snippet.slice(0, 80))
+                          ) : (
+                            <a
+                              href={safeHref(citation.url) ?? undefined}
+                              target="_blank"
+                              rel="noopener noreferrer nofollow"
+                            >
+                              {citation.title ?? citation.url}
+                            </a>
+                          )}
+                        </li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
 
-              {turn.from === 'ai' && !turn.streaming && turn.messageId !== null && (
-                <div class="cn-feedback">
-                  <button
-                    type="button"
-                    aria-label="This answer helped"
-                    aria-pressed={turn.feedback === 'up'}
-                    onClick={() => onVote(turn, 'up')}
-                  >
-                    👍
-                  </button>
-                  <button
-                    type="button"
-                    aria-label="This answer did not help"
-                    aria-pressed={turn.feedback === 'down'}
-                    onClick={() => onVote(turn, 'down')}
-                  >
-                    👎
-                  </button>
-                </div>
+                {turn.from === 'ai' && !turn.streaming && turn.messageId !== null && (
+                  <div class="cn-feedback">
+                    <button
+                      type="button"
+                      aria-label="This answer helped"
+                      aria-pressed={turn.feedback === 'up'}
+                      onClick={() => onVote(turn, 'up')}
+                    >
+                      👍
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="This answer did not help"
+                      aria-pressed={turn.feedback === 'down'}
+                      onClick={() => onVote(turn, 'down')}
+                    >
+                      👎
+                    </button>
+                  </div>
+                )}
+              </div>
+              {turn.failed && (
+                <button
+                  type="button"
+                  class="cn-retry"
+                  disabled={busy}
+                  onClick={() => void runTurn(turn.text, turn)}
+                >
+                  Not sent. Retry
+                </button>
               )}
             </div>
-          </div>
-        ))}
+          ))}
 
         {/* docs/10 § Behavior step 3: the handoff card, shown once. */}
-        {handedOff && config.contactFormEnabled && !leadSent && (
+        {askContact && (
           <LeadForm
             title="A person will take it from here"
             hint={`Someone will reply within ${config.replyPromise}. Leave your email so they can reach you.`}
@@ -386,7 +516,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
             onSubmit={onLead}
           />
         )}
-        {leadSent && (
+        {leadSentAt !== null && turns.length <= leadSentAt && (
           <div class="cn-card">
             <h3>Thanks — we have your details</h3>
             <p>{`Someone will be in touch within ${config.replyPromise}.`}</p>
@@ -411,9 +541,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
         class="cn-composer"
         onSubmit={(event) => {
           event.preventDefault();
-          const text = draft;
-          setDraft('');
-          void runTurn(text);
+          submitDraft();
         }}
       >
         <label class="cn-status" for="cn-composer">
@@ -424,9 +552,8 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           ref={composerRef}
           class="cn-input"
           rows={1}
-          placeholder={handedOff ? 'Add anything else…' : 'Ask a question…'}
+          placeholder={human ? 'Write a message…' : 'Ask a question…'}
           value={draft}
-          disabled={busy}
           onInput={(event) => {
             const element = event.target as HTMLTextAreaElement;
             setDraft(element.value);
@@ -438,9 +565,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
             // Enter sends; Shift+Enter is a newline. IME composition must not send.
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
               event.preventDefault();
-              const text = draft;
-              setDraft('');
-              void runTurn(text);
+              submitDraft();
             }
           }}
         />

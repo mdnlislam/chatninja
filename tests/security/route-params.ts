@@ -58,6 +58,14 @@ export const PROBE_BODIES: { match: RegExp; body: Record<string, unknown> }[] = 
     match: /^\/api\/v1\/bots\/\[id\]\/sources\/\[sourceId\]\/resync$/,
     body: {},
   },
+  {
+    match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]\/messages$/,
+    body: { content: 'hijack', clientMsgId: 'hijack-1' },
+  },
+  {
+    match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]$/,
+    body: { state: 'closed' },
+  },
   { match: /^\/api\/v1\/keys$/, body: { provider: 'openai', secret: 'sk-hijack', label: 'h' } },
   {
     match: /^\/api\/v1\/members$/,

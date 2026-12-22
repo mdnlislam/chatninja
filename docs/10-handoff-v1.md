@@ -19,3 +19,9 @@ On handoff, generate a 3-line summary (customer key, mini model) included in the
 - H1: "talk to a human" → state handoff, Slack + email delivered within 10 s with transcript.
 - H2: Two consecutive fallbacks → handoff.
 - H3: Handoff card shown once; subsequent visitor messages stored, no AI replies.
+
+## Replying and the unanswered email (added 2026-12-22)
+- The team replies from Bots → Conversations. A reply moves the conversation to `handoff`; closing it returns the next message to the AI when `bot.aiEnabled`.
+- When a person has to answer (`handoff`, or `aiEnabled=false`), the first unanswered visitor message queues `notify.unanswered` with `handoff.unanswered.afterMinutes` of delay (default 5, 1–1440). A reply or a close cancels it.
+- Recipients: `handoff.emails`, or the account owner when that list is empty; also Slack when enabled. The worker must be running.
+- Replying to the email does not reach the visitor, and a visitor who has left is not emailed the reply.

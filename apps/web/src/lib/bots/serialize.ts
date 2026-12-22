@@ -35,6 +35,7 @@ export interface SerializedBot {
   strictness: string;
   fallbackText: string;
   guardrails: { blockedTopics: string[]; noCompetitors: boolean; noLegalMedical: boolean };
+  aiEnabled: boolean;
   welcome: string;
   suggested: string[];
   language: string;
@@ -47,6 +48,7 @@ export interface SerializedBot {
     emails: string[];
     contactFormEnabled: boolean;
     replyPromise: string;
+    unanswered: { enabled: boolean; afterMinutes: number };
   };
   cache: { enabled: boolean; ttlHours: number };
   rateLimit: { perVisitorPer10m: number };
@@ -81,6 +83,7 @@ export function serializeBot(bot: BotRecord): SerializedBot {
       noCompetitors: bot.guardrails?.noCompetitors ?? false,
       noLegalMedical: bot.guardrails?.noLegalMedical ?? false,
     },
+    aiEnabled: bot.aiEnabled === true,
     welcome: bot.welcome ?? '',
     suggested: bot.suggested ?? [],
     language: bot.language ?? 'auto',
@@ -97,6 +100,10 @@ export function serializeBot(bot: BotRecord): SerializedBot {
       emails: bot.handoff?.emails ?? [],
       contactFormEnabled: bot.handoff?.contactFormEnabled !== false,
       replyPromise: bot.handoff?.replyPromise ?? 'one business day',
+      unanswered: {
+        enabled: bot.handoff?.unanswered?.enabled !== false,
+        afterMinutes: bot.handoff?.unanswered?.afterMinutes ?? 5,
+      },
     },
     cache: {
       enabled: bot.cache?.enabled !== false,
@@ -122,6 +129,7 @@ export interface PublicBotConfig {
   fallbackText: string;
   persona: { name: string; avatarUrl: string };
   badgeVisible: boolean;
+  aiEnabled: boolean;
   contactFormEnabled: boolean;
   replyPromise: string;
   language: string;
@@ -144,10 +152,12 @@ export function publicBotConfig(bot: BotRecord): PublicBotConfig {
     botId: bot._id.toHexString(),
     name: bot.name,
     welcome: bot.welcome ?? '',
-    suggested: bot.suggested ?? [],
+    // Written for the AI, and with it off there is no screen to edit them on.
+    suggested: bot.aiEnabled === true ? (bot.suggested ?? []) : [],
     fallbackText: bot.fallbackText ?? '',
     persona: { name: bot.persona?.name ?? '', avatarUrl: bot.persona?.avatarUrl ?? '' },
     badgeVisible: bot.badgeVisible !== false,
+    aiEnabled: bot.aiEnabled === true,
     contactFormEnabled: bot.handoff?.contactFormEnabled !== false,
     replyPromise: bot.handoff?.replyPromise ?? 'one business day',
     language: bot.language ?? 'auto',

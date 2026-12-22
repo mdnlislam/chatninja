@@ -90,6 +90,17 @@ export const notifyHandoffPayload = baseJobPayload.extend({
   reason: z.enum(['visitor_requested', 'double_fallback', 'keyword']),
 });
 
+/**
+ * "Nobody has replied yet" email (docs/12 § Notifications). Enqueued with a delay when a
+ * visitor starts waiting; `seq` is the message that started the wait, and the job is a no-op
+ * unless the conversation is still waiting on that same message.
+ */
+export const notifyUnansweredPayload = baseJobPayload.extend({
+  conversationId: z.string().min(1),
+  botId: z.string().min(1),
+  seq: z.number().int().min(1),
+});
+
 /** Remove a source's documents, chunks and vectors. docs/05 acceptance I6. */
 export const purgeSourcePayload = baseJobPayload.extend({
   sourceId: z.string().min(1),
@@ -103,7 +114,7 @@ export const JOB_NAMES = {
   parse: { parseSource: 'parse.source' },
   embed: { embedDocument: 'embed.document' },
   purge: { purgeSource: 'purge.source' },
-  notify: { handoff: 'notify.handoff' },
+  notify: { handoff: 'notify.handoff', unanswered: 'notify.unanswered' },
 } as const;
 
 export const JOB_PAYLOAD_SCHEMAS = {
@@ -114,6 +125,7 @@ export const JOB_PAYLOAD_SCHEMAS = {
   'embed.document': embedDocumentPayload,
   'purge.source': purgeSourcePayload,
   'notify.handoff': notifyHandoffPayload,
+  'notify.unanswered': notifyUnansweredPayload,
 } as const;
 
 export type JobName = keyof typeof JOB_PAYLOAD_SCHEMAS;

@@ -1,12 +1,12 @@
 'use client';
 
 /**
- * The bots list. docs/09 § Bots: "List with status, model, sources count, conversations 7d."
+ * The bots list. docs/09 § Bots.
  *
  * Conversations-7d is not shown. It needs a per-bot aggregation over `messages` that no
  * index supports yet, and a column that is wrong is worse than a column that is absent —
  * docs/17 § Analytics rollups (statsDaily) is where that number is meant to come from, and
- * that is E17. Sources count comes from the list endpoint's single grouped query.
+ * that is E17.
  */
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -65,7 +65,7 @@ export default function BotsPage() {
       {bots.data !== null && bots.data.bots.length === 0 && (
         <EmptyState
           title="No bots yet"
-          description="A bot is an assistant trained on your content. Create one, point it at your website, and paste the snippet on your site."
+          description="A bot is the chat box on your website. Create one, paste its snippet on your site, and answer visitors from here."
           action={
             <Button variant="primary" onClick={() => setCreating(true)}>
               Create your first bot
@@ -76,7 +76,7 @@ export default function BotsPage() {
 
       {bots.data !== null && bots.data.bots.length > 0 && (
         <Card>
-          <Table headers={['Name', 'Status', 'Model', 'Sources', 'Chunks']}>
+          <Table headers={['Name', 'Status']}>
             {bots.data.bots.map((bot) => (
               <Row key={bot.id}>
                 <Cell>
@@ -93,11 +93,6 @@ export default function BotsPage() {
                 <Cell>
                   <Badge tone={STATUS_TONE[bot.status]}>{bot.status}</Badge>
                 </Cell>
-                <Cell>
-                  <span className="text-xs">{bot.model}</span>
-                </Cell>
-                <Cell numeric>{bot.sourceCount ?? 0}</Cell>
-                <Cell numeric>{bot.stats.chunks}</Cell>
               </Row>
             ))}
           </Table>
@@ -109,7 +104,8 @@ export default function BotsPage() {
           onClose={() => setCreating(false)}
           onCreated={(bot) => {
             setCreating(false);
-            router.push(`/app/bots/${bot.id}/sources`);
+            // The next thing a new bot needs is its snippet on a website.
+            router.push(`/app/bots/${bot.id}/embed`);
           }}
         />
       )}

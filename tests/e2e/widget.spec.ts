@@ -85,6 +85,7 @@ async function seedBot(
   const patched = await request.patch(`/api/v1/bots/${bot.id}`, {
     headers: signedHeaders(csrf, origin),
     data: {
+      aiEnabled: true,
       welcome: 'Hi! Ask me anything about this site.',
       suggested: ['How do I get started?', 'What does it cost?'],
       ...(options.allowedOrigins ? { allowedOrigins: options.allowedOrigins } : {}),
