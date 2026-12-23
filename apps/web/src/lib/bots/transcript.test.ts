@@ -8,11 +8,6 @@ const message = (id: string, seq: number): TranscriptMessage => ({
   seq,
   from: 'visitor',
   content: id,
-  citations: [],
-  feedback: null,
-  model: null,
-  cacheHit: false,
-  latencyMs: null,
   createdAt: '2026-01-01T00:00:00.000Z',
 });
 

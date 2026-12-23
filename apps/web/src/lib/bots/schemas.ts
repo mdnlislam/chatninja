@@ -6,9 +6,9 @@
  *
  * The update schema is a flat, fully-optional patch rather than a partial deep merge: a
  * nested object the caller sends REPLACES the stored one. A merge would make "clear every
- * suggested question" and "leave the suggested questions alone" the same request.
+ * allowed origin" and "leave the allowed origins alone" the same request.
  */
-import { BOT_STATUSES, BOT_STRICTNESS, BOT_TEMPLATES, PROVIDERS } from '@chatninja/db/models';
+import { BOT_STATUSES } from '@chatninja/db/models';
 import { z } from 'zod';
 
 export const botParamsSchema = z.object({ id: z.string() });
@@ -21,12 +21,6 @@ const slug = z
   .min(1)
   .max(60)
   .regex(/^[a-z0-9-]+$/, 'Use lowercase letters, digits and hyphens');
-
-/** A 24-char hex ObjectId, or null to disconnect the key. */
-const keyRef = z
-  .string()
-  .regex(/^[0-9a-f]{24}$/i, 'Not a key id')
-  .nullable();
 
 /**
  * An origin, not a URL: scheme + host + optional port and nothing else. A stored value with
@@ -62,18 +56,7 @@ const themeSchema = z.object({
   hideOnMobile: z.boolean(),
 });
 
-const guardrailsSchema = z.object({
-  blockedTopics: z.array(z.string().trim().min(1).max(120)).max(20),
-  noCompetitors: z.boolean(),
-  noLegalMedical: z.boolean(),
-});
-
 const handoffSchema = z.object({
-  triggers: z.object({
-    onRequest: z.boolean(),
-    onDoubleFallback: z.boolean(),
-    keywords: z.array(z.string().trim().min(1).max(80)).max(30),
-  }),
   emails: z.array(z.email().max(320)).max(20),
   contactFormEnabled: z.boolean(),
   replyPromise: z.string().trim().min(1).max(120),
@@ -86,12 +69,6 @@ const handoffSchema = z.object({
 export const createBotSchema = z.object({
   name: z.string().trim().min(1).max(120),
   slug,
-  template: z.enum([...BOT_TEMPLATES]).optional(),
-  provider: z.enum([...PROVIDERS]).optional(),
-  model: z.string().trim().min(1).max(120).optional(),
-  embeddingModel: z.string().trim().min(1).max(120).optional(),
-  chatKeyId: keyRef.optional(),
-  embeddingKeyId: keyRef.optional(),
   status: z.enum([...BOT_STATUSES]).optional(),
 });
 
@@ -101,25 +78,11 @@ export const updateBotSchema = z
     slug,
     status: z.enum([...BOT_STATUSES]),
 
-    chatKeyId: keyRef,
-    embeddingKeyId: keyRef,
-    provider: z.enum([...PROVIDERS]),
-    model: z.string().trim().min(1).max(120),
-    embeddingModel: z.string().trim().min(1).max(120),
-    temperature: z.number().min(0).max(2),
-
-    template: z.enum([...BOT_TEMPLATES]),
-    systemPrompt: z.string().max(20_000),
     persona: z.object({
       name: z.string().trim().max(80),
       avatarUrl: z.union([z.url().max(2048), z.literal('')]),
     }),
-    strictness: z.enum([...BOT_STRICTNESS]),
-    fallbackText: z.string().trim().min(1).max(2000),
-    guardrails: guardrailsSchema,
-    aiEnabled: z.boolean(),
     welcome: z.string().trim().max(2000),
-    suggested: z.array(z.string().trim().min(1).max(200)).max(6),
     language: z.string().trim().min(2).max(16),
 
     badgeVisible: z.boolean(),
@@ -139,7 +102,6 @@ export const updateBotSchema = z
         ),
     ]),
 
-    cache: z.object({ enabled: z.boolean(), ttlHours: z.number().int().min(1).max(720) }),
     rateLimit: z.object({ perVisitorPer10m: z.number().int().min(1).max(500) }),
   })
   .partial();

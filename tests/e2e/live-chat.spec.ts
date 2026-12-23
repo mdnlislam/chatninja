@@ -1,6 +1,6 @@
 /**
  * Live chat end to end: the real widget on a customer page on one side, the dashboard inbox on
- * the other. docs/12 acceptance X3 and X4, on a bot exactly as it is created: people answer, no AI and no key.
+ * the other. docs/12 acceptance X3 and X4, on a bot exactly as it is created.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -45,7 +45,6 @@ test('a visitor and the owner chat live, across a network drop and a reload', as
   const botId = ((await created.json()) as { bot: { id: string } }).bot.id;
 
   await owner.goto(`/app/bots/${botId}/handoff`);
-  await expect(owner.getByText(/\bAI\b/)).toHaveCount(0);
   await owner.getByLabel('Minutes to wait before emailing').fill('1');
   await owner.getByRole('button', { name: 'Save reply settings' }).click();
   await expect(owner.getByText('Reply settings saved')).toBeVisible();

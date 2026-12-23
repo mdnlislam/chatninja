@@ -2,9 +2,8 @@
  * The subset of markdown docs/08 § Features names: "links, lists, code, bold".
  *
  * This renders to Preact VNODES, never to an HTML string, and nothing here touches
- * `innerHTML` or `dangerouslySetInnerHTML`. That is the whole security argument: model
- * output is attacker-influenced text (a crawled page can ask the model to emit an
- * `<img onerror=…>`), and the only durable defence is that there is no code path from this
+ * `innerHTML` or `dangerouslySetInnerHTML`. That is the whole security argument: a
+ * message is untrusted text (it may contain an `<img onerror=…>`), and the only durable defence is that there is no code path from this
  * text to parsed HTML. A sanitizer would be a blocklist; this is a whitelist by construction.
  *
  * The second defence is on links: `safeHref` passes only http, https and mailto, so
@@ -16,8 +15,8 @@ const SAFE_PROTOCOLS = new Set(['http:', 'https:', 'mailto:']);
 
 export function safeHref(href: string): string | null {
   try {
-    // A base is required for relative hrefs; a relative link inside bot output is almost
-    // always a crawled site's path, which is meaningless on the customer's page.
+    // A base is required for relative hrefs; a relative link in a message is
+    // meaningless on the customer's page.
     const url = new URL(href, 'https://invalid.example');
     if (!SAFE_PROTOCOLS.has(url.protocol)) return null;
     if (url.origin === 'https://invalid.example' && url.protocol !== 'mailto:') return null;

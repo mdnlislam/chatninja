@@ -27,7 +27,5 @@ wait_for "mongo (writable primary)" \
    || docker exec cn-mongo mongosh --quiet --eval 'quit(db.hello().isWritablePrimary ? 0 : 1)'"
 
 wait_for "redis" "docker exec cn-ci-redis redis-cli ping || docker exec cn-redis redis-cli ping"
-wait_for "qdrant" "curl -fsS http://localhost:6333/readyz"
-wait_for "minio" "curl -fsS http://localhost:9000/minio/health/live"
 
 log "all services ready (mongo=$MONGO_URI redis=$REDIS_URL)"

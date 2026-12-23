@@ -1,5 +1,5 @@
 /**
- * The one write path for conversation messages: visitor, AI and agent.
+ * The one write path for conversation messages: visitor and agent.
  *
  * `seq` is assigned and the row inserted in ONE transaction. Clients page with "everything
  * after seq N", so a reader must never see message 6 before message 5 exists — it would move
@@ -14,20 +14,6 @@ import { logger } from '@chatninja/shared';
 import type { ClientSession, Types } from 'mongoose';
 
 import type { BotRecord } from '@/lib/bots/serialize';
-
-export interface MessageCitation {
-  chunkId: string;
-  documentId: string;
-  title: string | null;
-  url: string | null;
-  snippet: string;
-  score: number;
-}
-
-/** Whether a person, rather than the AI, answers this conversation. */
-export function needsHuman(bot: Pick<BotRecord, 'aiEnabled'>, state: string): boolean {
-  return bot.aiEnabled !== true || state === 'handoff';
-}
 
 export function alertSettings(bot: Pick<BotRecord, 'handoff'>): {
   enabled: boolean;
@@ -55,16 +41,10 @@ async function inTransaction<T>(work: (session: ClientSession) => Promise<T>): P
 interface NewMessage {
   conversationId: Types.ObjectId;
   botId: Types.ObjectId;
-  from: 'visitor' | 'ai' | 'agent';
+  from: 'visitor' | 'agent';
   content: string;
   clientMsgId?: string | null;
   authorId?: Types.ObjectId | null;
-  citations?: MessageCitation[];
-  model?: string | null;
-  tokensIn?: number | null;
-  tokensOut?: number | null;
-  cacheHit?: boolean;
-  latencyMs?: number | null;
 }
 
 type StoredConversation = ConversationDocument & { _id: Types.ObjectId };
@@ -72,16 +52,16 @@ type StoredConversation = ConversationDocument & { _id: Types.ObjectId };
 async function insertWithSeq(
   message: NewMessage,
   session: ClientSession,
-  options: { onlyIf?: Record<string, unknown>; set?: Record<string, unknown> } = {},
+  set: Record<string, unknown> = {},
 ): Promise<{ id: string; seq: number; createdAt: Date; conversation: StoredConversation } | null> {
   const conversation = await Conversation.findOneAndUpdate(
-    { _id: message.conversationId, ...options.onlyIf },
+    { _id: message.conversationId },
     {
       $inc: { seqCounter: 1 },
       $set: {
         lastMessageAt: new Date(),
         lastText: message.content.slice(0, 500),
-        ...options.set,
+        ...set,
       },
     },
     { returnDocument: 'after', session },
@@ -99,12 +79,6 @@ async function insertWithSeq(
         content: message.content,
         ...(message.clientMsgId ? { clientMsgId: message.clientMsgId } : {}),
         authorId: message.authorId ?? null,
-        citations: message.citations ?? [],
-        model: message.model ?? null,
-        tokensIn: message.tokensIn ?? null,
-        tokensOut: message.tokensOut ?? null,
-        cacheHit: message.cacheHit ?? false,
-        latencyMs: message.latencyMs ?? null,
       },
     ],
     { session },
@@ -118,24 +92,7 @@ async function insertWithSeq(
 }
 
 /**
- * Stores the AI's answer, unless a person took the conversation over while it was being
- * generated — then it returns null and the answer is discarded (docs/12: "Agent message
- * interrupts an in-flight AI stream"). The state check is part of the write, so there is no
- * gap for an agent's reply to land in.
- */
-export async function appendAiMessage(
-  message: Omit<NewMessage, 'from' | 'clientMsgId' | 'authorId'>,
-): Promise<{ id: string; seq: number } | null> {
-  return inTransaction((session) =>
-    insertWithSeq({ ...message, from: 'ai' }, session, {
-      onlyIf: { state: { $ne: 'handoff' } },
-    }),
-  );
-}
-
-/**
- * Stores a visitor message and, when a person has to answer it, marks it unread and arms the
- * unanswered email. Sending the same `clientMsgId` again returns the stored message.
+ * Stores a visitor message, marks it unread and arms the unanswered email. Sending the same `clientMsgId` again returns the stored message.
  */
 export async function appendVisitorMessage(options: {
   bot: BotRecord;
@@ -178,18 +135,15 @@ export async function appendVisitorMessage(options: {
 
       // Writing to a closed conversation reopens it (docs/12 § States, X7).
       const state = row.conversation.state === 'closed' ? 'open' : row.conversation.state;
-      const human = needsHuman(bot, state);
-      const armed = human && alert.enabled && (row.conversation.pendingAlertSeq ?? null) === null;
-      if (human || state !== row.conversation.state) {
-        await Conversation.updateOne(
-          { _id: conversationId },
-          {
-            $set: { state, ...(armed ? { pendingAlertSeq: row.seq } : {}) },
-            ...(human ? { $inc: { unreadForAgents: 1 } } : {}),
-          },
-          { session },
-        );
-      }
+      const armed = alert.enabled && (row.conversation.pendingAlertSeq ?? null) === null;
+      await Conversation.updateOne(
+        { _id: conversationId },
+        {
+          $set: { state, ...(armed ? { pendingAlertSeq: row.seq } : {}) },
+          $inc: { unreadForAgents: 1 },
+        },
+        { session },
+      );
       return { id: row.id, seq: row.seq, state, armed };
     });
   } catch (error) {
@@ -201,20 +155,6 @@ export async function appendVisitorMessage(options: {
 
   if (stored.armed) await scheduleAlert(bot, conversationId, stored.seq);
   return { id: stored.id, seq: stored.seq, state: stored.state, duplicate: false };
-}
-
-/** Arms the unanswered email for a conversation that has just been handed to a person. */
-export async function armUnansweredAlert(
-  bot: BotRecord,
-  conversationId: Types.ObjectId,
-  seq: number,
-): Promise<void> {
-  if (!alertSettings(bot).enabled) return;
-  const claimed = await Conversation.updateOne(
-    { _id: conversationId, pendingAlertSeq: null },
-    { $set: { pendingAlertSeq: seq } },
-  );
-  if (claimed.modifiedCount === 1) await scheduleAlert(bot, conversationId, seq);
 }
 
 async function scheduleAlert(
@@ -239,8 +179,7 @@ async function scheduleAlert(
 }
 
 /**
- * Stores a person's reply and takes the conversation over from the AI. Replying is also what
- * cancels the pending unanswered email and clears the unread count.
+ * Stores a person's reply. Replying is also what cancels the pending unanswered email and clears the unread count.
  */
 export async function appendAgentMessage(options: {
   conversationId: Types.ObjectId;
@@ -264,7 +203,9 @@ export async function appendAgentMessage(options: {
   try {
     const row = await inTransaction((session) =>
       insertWithSeq({ ...options, from: 'agent' }, session, {
-        set: { state: 'handoff', unreadForAgents: 0, pendingAlertSeq: null },
+        state: 'handoff',
+        unreadForAgents: 0,
+        pendingAlertSeq: null,
       }),
     );
     if (!row) throw new Error('conversation disappeared');

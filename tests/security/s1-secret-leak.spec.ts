@@ -14,8 +14,7 @@
  *            that "[redacted]" appears at least once, which proves the redaction path ran
  *            rather than the code never executing
  *   Layer 3  every GET route called as a real user, asserting the body contains neither the
- *            canary nor an iv/ct/tag triple nor the string "encryptedSecret", plus an
- *            inline snapshot of the key routes so a future serializer change is deliberate
+ *            canary nor an iv/ct/tag triple nor the string "slackWebhookSecret"
  *   Layer 4  static invariants: encrypted paths are select:false, MASTER_KEY is read in one
  *            module, decryption is imported from two
  */
@@ -116,10 +115,10 @@ describe('S1 layer 2: the canary never reaches a log line', () => {
     });
 
     const ciphertext = await runWithTenant({ accountId: tenants.a.accountId }, () =>
-      encryptField('providerKeys', 'encryptedSecret', S1_CANARY, tenants.a.accountId),
+      encryptField('bots', 'slackWebhookSecret', S1_CANARY, tenants.a.accountId),
     );
     const revealed = await runWithTenant({ accountId: tenants.a.accountId }, () =>
-      decryptField('providerKeys', 'encryptedSecret', ciphertext, tenants.a.accountId),
+      decryptField('bots', 'slackWebhookSecret', ciphertext, tenants.a.accountId),
     );
 
     logger.info({ decrypted: revealed, ciphertext }, 'decrypted a provider key');
@@ -147,7 +146,8 @@ describe('S1 layer 3: the canary never reaches an API response', () => {
       for (const encoding of canaryEncodings()) {
         if (text.includes(encoding)) leaks.push(`${route.pathname} leaked the canary`);
       }
-      if (text.includes('encryptedSecret')) leaks.push(`${route.pathname} exposed the field name`);
+      if (text.includes('slackWebhookSecret'))
+        leaks.push(`${route.pathname} exposed the field name`);
       if (/"iv"\s*:/.test(text) && /"tag"\s*:/.test(text)) {
         leaks.push(`${route.pathname} exposed an envelope`);
       }
@@ -156,50 +156,18 @@ describe('S1 layer 3: the canary never reaches an API response', () => {
     expect(leaks).toEqual([]);
   }, 30_000);
 
-  it('returns only last4 when a key is created through the real API', async () => {
-    const response = await fetch(`${APP_URL}/api/v1/keys`, {
-      method: 'POST',
+  it('never echoes a Slack webhook saved through the real API', async () => {
+    const response = await fetch(`${APP_URL}/api/v1/bots/${tenants.a.botId}`, {
+      method: 'PATCH',
       headers: { 'content-type': 'application/json', origin: APP_URL, cookie, 'x-cn-csrf': csrf },
-      body: JSON.stringify({
-        provider: 'openai',
-        kind: 'chat',
-        label: 'S1 probe',
-        secret: S1_CANARY,
-      }),
+      body: JSON.stringify({ slackWebhookUrl: `https://hooks.slack.com/services/${S1_CANARY}` }),
     });
     const text = await response.text();
-    expect(response.status).toBe(201);
+    expect(response.status).toBe(200);
 
     for (const encoding of canaryEncodings()) expect(text).not.toContain(encoding);
-    expect(text).toContain(S1_CANARY.slice(-4));
-    expect(text).not.toContain('encryptedSecret');
-  });
-
-  it('matches the key response snapshot, so widening the serializer is a deliberate act', async () => {
-    const response = await fetch(`${APP_URL}/api/v1/keys`, {
-      headers: { cookie, origin: APP_URL },
-    });
-    const payload = (await response.json()) as { keys: Record<string, unknown>[] };
-
-    const normalized = payload.keys.map((key): Record<string, unknown> => ({
-      ...key,
-      id: '<id>',
-      lastVerifiedAt: '<date>',
-    }));
-    normalized.sort((a, b) => String(a['label']).localeCompare(String(b['label'])));
-
-    expect(new Set(normalized.flatMap((key) => Object.keys(key)))).toMatchInlineSnapshot(`
-      Set {
-        "id",
-        "provider",
-        "kind",
-        "label",
-        "baseUrl",
-        "last4",
-        "status",
-        "lastVerifiedAt",
-      }
-    `);
+    expect(text).toContain('"slackEnabled":true');
+    expect(text).not.toContain('slackWebhookSecret');
   });
 });
 

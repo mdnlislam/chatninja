@@ -100,10 +100,10 @@ export default tseslint.config(
     rules: { 'no-restricted-syntax': 'off' },
   },
 
-  // S1: the decrypt primitives are importable only from the vault and the LLM adapters.
+  // S1: the decrypt primitives are importable only from the vault.
   {
     files: ['**/*.ts', '**/*.tsx'],
-    ignores: ['packages/core/src/vault/**', 'packages/llm/src/**', 'packages/shared/src/crypto/**'],
+    ignores: ['packages/core/src/vault/**', 'packages/shared/src/crypto/**'],
     rules: {
       'no-restricted-imports': [
         'error',

@@ -1,7 +1,0 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "include": ["src/**/*.ts", "test/**/*.ts", "../db/src/mongoose-augment.d.ts"],
-  "compilerOptions": {
-    "types": ["node"]
-  }
-}

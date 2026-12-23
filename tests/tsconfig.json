@@ -10,8 +10,7 @@
       "@chatninja/db": ["../packages/db/src/index.ts"],
       "@chatninja/db/*": ["../packages/db/src/*"],
       "@chatninja/core": ["../packages/core/src/index.ts"],
-      "@chatninja/core/*": ["../packages/core/src/*"],
-      "@chatninja/llm": ["../packages/llm/src/index.ts"]
+      "@chatninja/core/*": ["../packages/core/src/*"]
     }
   },
   "include": ["**/*.ts", "../packages/db/src/mongoose-augment.d.ts"]

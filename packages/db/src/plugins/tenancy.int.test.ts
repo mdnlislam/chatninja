@@ -14,7 +14,7 @@ import {
   CrossTenantQueryError,
   TenancyContextMissingError,
 } from '../context';
-import { Bot, ProviderKey } from '../models/index';
+import { Bot } from '../models/index';
 
 import { SCOPED_QUERY_OPS } from './tenancy';
 
@@ -332,30 +332,28 @@ describe('exempt models', () => {
 });
 
 describe('select: false protects encrypted material', () => {
-  it('does not load encryptedSecret unless asked', async () => {
-    const keyId = new Types.ObjectId();
+  it('does not load a stored credential unless asked', async () => {
+    const botId = new Types.ObjectId();
     await runAsSystem('seed', () =>
-      ProviderKey.insertMany([
+      Bot.insertMany([
         {
-          _id: keyId,
+          _id: botId,
           accountId: accountA,
-          provider: 'openai',
-          kind: 'chat',
-          label: 'k',
-          encryptedSecret: { iv: 'aXY=', ct: 'Y3Q=', tag: 'dGFn', dekId: 'dek-1' },
-          last4: '1234',
+          name: 'secret',
+          slug: 'secret',
+          slackWebhookSecret: { iv: 'aXY=', ct: 'Y3Q=', tag: 'dGFn', dekId: 'dek-1' },
         },
       ]),
     );
 
-    const plain = await asA(() => ProviderKey.findById(keyId).lean());
-    expect(plain!.encryptedSecret).toBeUndefined();
+    const plain = await asA(() => Bot.findById(botId).lean());
+    expect(plain!.slackWebhookSecret).toBeUndefined();
 
-    const explicit = await asA(() => ProviderKey.findById(keyId).select('+encryptedSecret').lean());
-    expect(explicit!.encryptedSecret?.ct).toBe('Y3Q=');
+    const explicit = await asA(() => Bot.findById(botId).select('+slackWebhookSecret').lean());
+    expect(explicit!.slackWebhookSecret?.ct).toBe('Y3Q=');
 
     await runAsSystem('cleanup', () =>
-      ProviderKey.deleteOne({ _id: keyId }).setOptions({ skipTenancy: true }),
+      Bot.deleteOne({ _id: botId }).setOptions({ skipTenancy: true }),
     );
   });
 });

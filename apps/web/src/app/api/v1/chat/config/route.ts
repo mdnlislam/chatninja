@@ -1,6 +1,6 @@
 /**
  * GET /api/v1/chat/config?botId=… — everything the widget needs to paint itself before the
- * visitor has said anything: welcome line, suggested chips, theme, persona, badge.
+ * visitor has said anything: welcome line, theme, persona, badge.
  *
  * Public, and therefore under `/api/v1/chat` deliberately: that prefix is the CSRF-exempt
  * one, and the exemption's stated condition is "a per-bot origin allow-list instead", which

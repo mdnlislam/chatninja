@@ -1,8 +1,7 @@
 'use client';
 
 /**
- * docs/09 § Bots → Handoff: "triggers, Slack webhook, emails, contact form settings, reply
- * promise text."
+ * Replies: who is told about a waiting visitor, and what that visitor sees meanwhile.
  *
  * The Slack webhook is write-only from here. It is a bearer credential — anyone holding it
  * can post into the customer's workspace — so it is stored encrypted and never returned;
@@ -32,9 +31,7 @@ export default function HandoffPage() {
   const { busy, error, run } = useAction();
 
   const [handoff, setHandoff] = useState(bot.handoff);
-  const [aiEnabled, setAiEnabled] = useState(bot.aiEnabled);
   const [welcome, setWelcome] = useState(bot.welcome);
-  const [keywords, setKeywords] = useState(bot.handoff.triggers.keywords.join('\n'));
   const [emails, setEmails] = useState(bot.handoff.emails.join('\n'));
   const [slackUrl, setSlackUrl] = useState('');
   const [clearSlack, setClearSlack] = useState(false);
@@ -50,11 +47,8 @@ export default function HandoffPage() {
       apiFetch<{ bot: BotSummary }>(`/api/v1/bots/${bot.id}`, {
         method: 'PATCH',
         body: JSON.stringify({
-          aiEnabled,
-          // With the AI on, the welcome line is edited in Behavior.
-          ...(bot.aiEnabled ? {} : { welcome }),
+          welcome,
           handoff: {
-            triggers: { ...handoff.triggers, keywords: lines(keywords).slice(0, 30) },
             emails: lines(emails).slice(0, 20),
             contactFormEnabled: handoff.contactFormEnabled,
             replyPromise: handoff.replyPromise,
@@ -71,7 +65,6 @@ export default function HandoffPage() {
     if (result) {
       setBot(result.bot);
       setHandoff(result.bot.handoff);
-      setAiEnabled(result.bot.aiEnabled);
       setSlackUrl('');
       setClearSlack(false);
       toast('Reply settings saved');
@@ -86,56 +79,6 @@ export default function HandoffPage() {
         void save();
       }}
     >
-      {bot.aiEnabled && (
-        <Card
-          title="Who answers"
-          description="Turn the AI off to use this as plain live chat: every message waits for you in Conversations, and no AI key is needed."
-        >
-          <Toggle
-            label="Let the AI answer first"
-            hint="When off, only your team replies."
-            checked={aiEnabled}
-            onChange={setAiEnabled}
-          />
-        </Card>
-      )}
-
-      {aiEnabled && (
-        <Card
-          title="When to hand off"
-          description="Any one of these moves the conversation to a person and stops the bot answering it."
-        >
-          <Toggle
-            label="The visitor asks for a person"
-            hint="Phrases like “talk to a human” or “connect me to support”. Questions that merely mention a person do not count."
-            checked={handoff.triggers.onRequest}
-            onChange={(next) =>
-              setHandoff({ ...handoff, triggers: { ...handoff.triggers, onRequest: next } })
-            }
-          />
-          <Toggle
-            label="The bot fails twice in a row"
-            hint="Two consecutive fallbacks usually means the answer is not in your content at all."
-            checked={handoff.triggers.onDoubleFallback}
-            onChange={(next) =>
-              setHandoff({ ...handoff, triggers: { ...handoff.triggers, onDoubleFallback: next } })
-            }
-          />
-          <Field label="Keywords" hint="One per line. Matched as whole words, case-insensitively.">
-            {({ id, describedBy }) => (
-              <TextArea
-                id={id}
-                aria-describedby={describedBy}
-                rows={3}
-                value={keywords}
-                onChange={(event) => setKeywords(event.target.value)}
-                placeholder={'refund\ncancel my account\ncomplaint'}
-              />
-            )}
-          </Field>
-        </Card>
-      )}
-
       <Card
         title="Who to tell"
         description="Both channels are tried; if one fails the other still goes out."
@@ -222,23 +165,21 @@ export default function HandoffPage() {
       </Card>
 
       <Card title="What the visitor sees" description="In the chat box on your website.">
-        {!bot.aiEnabled && (
-          <Field
-            label="Welcome message"
-            hint="The first line in the chat, before anyone has written."
-          >
-            {({ id, describedBy }) => (
-              <TextArea
-                id={id}
-                aria-describedby={describedBy}
-                rows={2}
-                maxLength={2000}
-                value={welcome}
-                onChange={(event) => setWelcome(event.target.value)}
-              />
-            )}
-          </Field>
-        )}
+        <Field
+          label="Welcome message"
+          hint="The first line in the chat, before anyone has written."
+        >
+          {({ id, describedBy }) => (
+            <TextArea
+              id={id}
+              aria-describedby={describedBy}
+              rows={2}
+              maxLength={2000}
+              value={welcome}
+              onChange={(event) => setWelcome(event.target.value)}
+            />
+          )}
+        </Field>
         <Toggle
           label="Ask for their email"
           hint="Creates a lead so you can reply. Without it, the visitor is told someone will follow up and nothing is captured."

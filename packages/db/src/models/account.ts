@@ -26,16 +26,6 @@ const limitsSchema = new Schema(
   { _id: false, tenancy: false },
 );
 
-const trialSchema = new Schema(
-  {
-    messagesUsed: { type: Number, required: true, default: 0 },
-    // docs/02 § Commercial: 50 messages on the shared trial key.
-    messagesCap: { type: Number, required: true, default: 50 },
-    startedAt: { type: Date, required: true, default: () => new Date() },
-  },
-  { _id: false, tenancy: false },
-);
-
 /**
  * The account *is* the tenant, so it carries its own `accountId` (equal to `_id`) to keep
  * the tenancy plugin's invariant uniform: every scoped model filters the same field, with
@@ -57,7 +47,6 @@ const accountSchema = new Schema(
       default: () => new Map<string, boolean>(),
     },
     limits: { type: limitsSchema, required: true, default: () => ({}) },
-    trial: { type: trialSchema, required: true, default: () => ({}) },
     /** null/absent means keep forever (docs/02 § Privacy and abuse). */
     retentionDays: { type: Number, enum: [30, 90, 365], default: null },
     supportTier: { type: String, enum: ['email', 'email_whatsapp', 'priority'], default: 'email' },

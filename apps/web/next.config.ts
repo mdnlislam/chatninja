@@ -20,16 +20,10 @@ const nextConfig: NextConfig = {
   // runs ESLint over the whole monorepo with one config, and CI gates on it.
   output: 'standalone',
   // Workspace packages ship TypeScript source, so Next must compile them.
-  transpilePackages: ['@chatninja/shared', '@chatninja/db', '@chatninja/core', '@chatninja/llm'],
+  transpilePackages: ['@chatninja/shared', '@chatninja/db', '@chatninja/core'],
   // Native / CJS deps must stay out of the bundler.
   headers: () => Promise.resolve(securityHeaders()),
-  serverExternalPackages: [
-    'mongoose',
-    'bullmq',
-    'ioredis',
-    '@node-rs/argon2',
-    '@aws-sdk/client-s3',
-  ],
+  serverExternalPackages: ['mongoose', 'bullmq', 'ioredis', '@node-rs/argon2'],
 };
 
 export default nextConfig;

@@ -21,8 +21,6 @@ export interface ConversationRow {
   lastMessageAt: Date | null;
   /** Visitor messages nobody on the team has read. */
   unread: number;
-  /** Net thumbs on this conversation's answers: up minus down. */
-  feedback: number;
   createdAt: Date;
 }
 
@@ -42,28 +40,17 @@ export async function listConversations(
   if (rows.length === 0) return [];
 
   /*
-   * Counts and feedback for every row in ONE aggregation. A per-row count would be N+1
+   * Counts for every row in ONE aggregation. A per-row count would be N+1
    * queries to render a table, which is the difference between a list that opens instantly
    * and one that does not.
    */
   const ids = rows.map((row) => row._id);
-  const stats = await Message.aggregate<{ _id: Types.ObjectId; count: number; feedback: number }>([
+  const stats = await Message.aggregate<{ _id: Types.ObjectId; count: number }>([
     { $match: { conversationId: { $in: ids } } },
     {
       $group: {
         _id: '$conversationId',
         count: { $sum: 1 },
-        feedback: {
-          $sum: {
-            $switch: {
-              branches: [
-                { case: { $eq: ['$feedback', 'up'] }, then: 1 },
-                { case: { $eq: ['$feedback', 'down'] }, then: -1 },
-              ],
-              default: 0,
-            },
-          },
-        },
       },
     },
   ]);
@@ -81,7 +68,6 @@ export async function listConversations(
       lastText: row.lastText ?? null,
       lastMessageAt: row.lastMessageAt ?? null,
       unread: row.unreadForAgents ?? 0,
-      feedback: stat?.feedback ?? 0,
       createdAt: row.createdAt,
     };
   });

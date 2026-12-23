@@ -11,7 +11,6 @@ import { z } from 'zod';
 import { withApi } from '@/lib/api/handler';
 import { json, noContent } from '@/lib/api/problem';
 import { requireConversation } from '@/lib/bots/conversationAccess';
-import { needsHuman } from '@/lib/chat/messages';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -26,7 +25,7 @@ const patchSchema = z.object({
 export const GET = withApi(
   { permission: 'conversation:read', paramsSchema, querySchema },
   async (ctx) => {
-    const { bot, conversation } = await requireConversation(ctx.params);
+    const { conversation } = await requireConversation(ctx.params);
 
     const [messages, lead] = await Promise.all([
       Message.find({ conversationId: conversation._id, seq: { $gt: ctx.query.since } })
@@ -44,7 +43,6 @@ export const GET = withApi(
         id: conversation._id.toHexString(),
         channel: conversation.channel,
         state: conversation.state,
-        human: needsHuman(bot, conversation.state),
         unread: conversation.unreadForAgents ?? 0,
         contact: { name: contact.get('name') ?? null, email: contact.get('email') ?? null },
         visitorSid: conversation.visitorSid,
@@ -58,11 +56,6 @@ export const GET = withApi(
         seq: message.seq,
         from: message.from,
         content: message.content,
-        citations: message.citations ?? [],
-        feedback: message.feedback ?? null,
-        model: message.model ?? null,
-        cacheHit: message.cacheHit === true,
-        latencyMs: message.latencyMs ?? null,
         createdAt: message.createdAt,
       })),
     });

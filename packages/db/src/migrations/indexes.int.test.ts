@@ -23,18 +23,13 @@ const MODELS_WITH_MIGRATIONS = [
   'Account',
   'AuditLog',
   'Bot',
-  'Chunk',
   'Conversation',
   'DataKey',
-  'Document',
   'Lead',
   'LoginToken',
   'Membership',
   'Message',
-  'ProviderKey',
   'Session',
-  'Source',
-  'UsageEvent',
   'User',
 ];
 

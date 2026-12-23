@@ -9,7 +9,6 @@ export type ErrorCode =
   | 'not_found'
   | 'conflict'
   | 'rate_limited'
-  | 'trial_exhausted'
   | 'key_invalid'
   | 'feature_not_available'
   | 'tenancy_violation'

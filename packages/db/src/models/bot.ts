@@ -23,23 +23,13 @@ import { defineModel } from './registry';
 export const BOT_STATUSES = ['draft', 'published', 'archived'] as const;
 export type BotStatus = (typeof BOT_STATUSES)[number];
 
-export const BOT_STRICTNESS = ['strict', 'balanced', 'permissive'] as const;
-export type BotStrictness = (typeof BOT_STRICTNESS)[number];
-
-/** docs/09 § Bots: the create flow opens on a template picker. */
-export const BOT_TEMPLATES = ['support', 'sales', 'docs', 'ecommerce', 'custom'] as const;
-export type BotTemplate = (typeof BOT_TEMPLATES)[number];
-
 export const WIDGET_POSITIONS = ['bottom-right', 'bottom-left'] as const;
 export const WIDGET_COLOR_MODES = ['auto', 'light', 'dark'] as const;
 export const WIDGET_LAUNCHER_SHAPES = ['circle', 'pill'] as const;
 
-export const DEFAULT_WELCOME = 'Hi! Ask me anything about this site.';
+export const DEFAULT_WELCOME = 'Hi! How can we help? Send us a message and we will reply here.';
 export const DEFAULT_REPLY_PROMISE = 'one business day';
 export const DEFAULT_UNANSWERED_MINUTES = 5;
-
-export const DEFAULT_FALLBACK_TEXT =
-  "I don't have that in my knowledge base yet. Ask me something about this site, or I can connect you with a person.";
 
 /** The frozen path set. models.meta.test.ts compares against this. */
 export const BOT_E1_PATHS = [
@@ -59,32 +49,10 @@ const botSchema = new Schema(
     name: { type: String, required: true, trim: true, maxlength: 120 },
     slug: { type: String, required: true, lowercase: true, trim: true, maxlength: 60 },
     status: { type: String, enum: BOT_STATUSES, required: true, default: 'draft' },
-    chatKeyId: { type: Schema.Types.ObjectId, ref: 'ProviderKey', default: null },
-    embeddingKeyId: { type: Schema.Types.ObjectId, ref: 'ProviderKey', default: null },
-    provider: { type: String, default: 'openai', maxlength: 40 },
-    model: { type: String, default: 'gpt-4o-mini', maxlength: 120 },
-    embeddingModel: { type: String, default: 'text-embedding-3-small', maxlength: 120 },
-    temperature: { type: Number, default: 0.3 },
-    systemPrompt: { type: String, default: '', maxlength: 20_000 },
-    strictness: { type: String, enum: BOT_STRICTNESS, required: true, default: 'balanced' },
-    fallbackText: { type: String, default: DEFAULT_FALLBACK_TEXT, maxlength: 2000 },
-    cache: {
-      type: new Schema(
-        {
-          enabled: { type: Boolean, default: true },
-          ttlHours: { type: Number, default: 24 },
-        },
-        { _id: false, tenancy: false },
-      ),
-      default: () => ({}),
-    },
-    /** Bumped on every source ready so the answer cache (docs/06) cannot serve stale chunks. */
-    contentVersion: { type: Number, required: true, default: 0 },
     allowedOrigins: { type: [String], default: [] },
     language: { type: String, default: 'auto', maxlength: 16 },
 
-    /* ── Behavior (docs/09 § Bot workspace → Behavior) ─────────────────────────────── */
-    template: { type: String, enum: BOT_TEMPLATES, required: true, default: 'support' },
+    /** The name and picture in the widget header. */
     persona: {
       type: new Schema(
         {
@@ -95,28 +63,7 @@ const botSchema = new Schema(
       ),
       default: () => ({}),
     },
-    guardrails: {
-      type: new Schema(
-        {
-          /*
-           * docs/06 § Strictness runs the classifier ONLY when this array is non-empty,
-           * because it costs the customer a provider call per turn.
-           */
-          blockedTopics: { type: [String], default: [] },
-          noCompetitors: { type: Boolean, default: false },
-          noLegalMedical: { type: Boolean, default: false },
-        },
-        { _id: false, tenancy: false },
-      ),
-      default: () => ({}),
-    },
-    /**
-     * False, the default, is plain live chat: visitor messages are stored for a person and
-     * no provider call is ever made, so no AI key is needed (docs/12 § States).
-     */
-    aiEnabled: { type: Boolean, default: false },
     welcome: { type: String, default: DEFAULT_WELCOME, maxlength: 2000 },
-    suggested: { type: [String], default: [] },
 
     /* ── Widget (docs/08 § Rendering, docs/09 § Embed) ─────────────────────────────── */
     /**
@@ -147,17 +94,6 @@ const botSchema = new Schema(
     handoff: {
       type: new Schema(
         {
-          triggers: {
-            type: new Schema(
-              {
-                onRequest: { type: Boolean, default: true },
-                onDoubleFallback: { type: Boolean, default: true },
-                keywords: { type: [String], default: [] },
-              },
-              { _id: false, tenancy: false },
-            ),
-            default: () => ({}),
-          },
           /**
            * Whether a Slack webhook is configured. The URL itself is a bearer credential
            * and lives in `slackWebhookSecret` below, encrypted and `select: false`; this
@@ -200,18 +136,6 @@ const botSchema = new Schema(
     rateLimit: {
       type: new Schema(
         { perVisitorPer10m: { type: Number, default: 20, min: 1, max: 500 } },
-        { _id: false, tenancy: false },
-      ),
-      default: () => ({}),
-    },
-    /** Denormalized ingestion totals, summed from `sources` when one reaches `ready`. */
-    stats: {
-      type: new Schema(
-        {
-          characters: { type: Number, default: 0 },
-          pages: { type: Number, default: 0 },
-          chunks: { type: Number, default: 0 },
-        },
         { _id: false, tenancy: false },
       ),
       default: () => ({}),

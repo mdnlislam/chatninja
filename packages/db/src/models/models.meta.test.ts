@@ -26,18 +26,13 @@ describe('tenancy invariants', () => {
       'Account',
       'AuditLog',
       'Bot',
-      'Chunk',
       'Conversation',
       'DataKey',
-      'Document',
       'Lead',
       'Message',
       'LoginToken',
       'Membership',
-      'ProviderKey',
       'Session',
-      'Source',
-      'UsageEvent',
       'User',
     ]) {
       expect(models(), `${name} must be compiled`).toContain(name);
@@ -67,12 +62,12 @@ describe('tenancy invariants', () => {
   });
 
   /**
-   * Two collections are append-only event logs whose own `at` field IS the timestamp, so
+   * The audit log is an append-only event log whose own `at` field IS the timestamp, so
    * Mongoose's createdAt/updatedAt pair would be redundant — and `at` is also the TTL
    * anchor. Every other model must carry timestamps. The exception list is explicit so
    * adding to it is a reviewed act rather than a default.
    */
-  const EVENT_LOG_MODELS = ['AuditLog', 'UsageEvent'];
+  const EVENT_LOG_MODELS = ['AuditLog'];
 
   it('timestamps every model except the append-only event logs', () => {
     const settings = models().map((name) => ({
@@ -116,7 +111,6 @@ describe('secret handling invariants (S1)', () => {
   it('found the secret-bearing paths it means to police', () => {
     const paths = secretPaths().map((p) => `${p.model}.${p.path}`);
     for (const expected of [
-      'ProviderKey.encryptedSecret',
       'DataKey.wrapped',
       'User.passwordHash',
       'Session.csrfSecret',
@@ -141,11 +135,6 @@ describe('secret handling invariants (S1)', () => {
 
   it('strips secrets from toJSON even when explicitly selected', () => {
     const cases: [string, Record<string, unknown>, string][] = [
-      [
-        'ProviderKey',
-        { encryptedSecret: { iv: 'a', ct: 'b', tag: 'c', dekId: 'd' } },
-        'encryptedSecret',
-      ],
       ['DataKey', { wrapped: { iv: 'a', ct: 'b', tag: 'c' } }, 'wrapped'],
       ['User', { passwordHash: 'argon2id$leak' }, 'passwordHash'],
       ['Session', { csrfSecret: 'leak' }, 'csrfSecret'],

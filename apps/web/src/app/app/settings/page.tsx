@@ -146,20 +146,6 @@ export default function AccountSettingsPage() {
             <Cell numeric>{account.limits.bots}</Cell>
           </Row>
           <Row>
-            <Cell>Characters per bot</Cell>
-            <Cell numeric>{account.limits.charsPerBot.toLocaleString()}</Cell>
-          </Row>
-          <Row>
-            <Cell>Pages per bot</Cell>
-            <Cell numeric>{account.limits.pagesPerBot.toLocaleString()}</Cell>
-          </Row>
-          <Row>
-            <Cell>Trial messages used</Cell>
-            <Cell numeric>
-              {account.trial.used} / {account.trial.cap}
-            </Cell>
-          </Row>
-          <Row>
             <Cell>Team members</Cell>
             <Cell>Unlimited</Cell>
           </Row>

@@ -23,12 +23,8 @@ export interface WidgetConfig {
   botId: string;
   name: string;
   welcome: string;
-  suggested: string[];
-  fallbackText: string;
   persona: { name: string; avatarUrl: string };
   badgeVisible: boolean;
-  /** False when only people answer: the panel then behaves as plain live chat. */
-  aiEnabled: boolean;
   contactFormEnabled: boolean;
   replyPromise: string;
   language: string;

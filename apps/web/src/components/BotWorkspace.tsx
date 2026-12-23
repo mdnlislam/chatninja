@@ -7,7 +7,7 @@
  * its default component and Next's own config fields — exporting `useBot` from one is a
  * build error.
  *
- * The bot is loaded once and shared, so switching tabs is instant and eight screens do not
+ * The bot is loaded once and shared, so switching tabs is instant and five screens do not
  * each issue their own GET for the same document. A tab that CHANGES the bot calls `setBot`
  * with the route's response, which keeps the header and the other tabs in step without a
  * refetch.
@@ -35,18 +35,6 @@ export function useBot(): BotContextValue {
 }
 
 const TABS = [
-  ['sources', 'Sources'],
-  ['behavior', 'Behavior'],
-  ['playground', 'Playground'],
-  ['embed', 'Embed'],
-  ['conversations', 'Conversations'],
-  ['leads', 'Leads'],
-  ['handoff', 'Handoff'],
-  ['settings', 'Settings'],
-] as const;
-
-/** With the AI off there is nothing to teach or test, so only the live chat screens remain. */
-const LIVE_CHAT_TABS = [
   ['conversations', 'Conversations'],
   ['embed', 'Embed'],
   ['handoff', 'Replies'],
@@ -98,7 +86,7 @@ export function BotWorkspace({ botId, children }: { botId: string; children: Rea
             className="-mx-1 flex gap-1 overflow-x-auto border-b px-1"
             style={{ borderColor: 'var(--cn-border)' }}
           >
-            {(bot.aiEnabled ? TABS : LIVE_CHAT_TABS).map(([segment, label]) => {
+            {TABS.map(([segment, label]) => {
               const href = `/app/bots/${botId}/${segment}`;
               const active = pathname === href || pathname.startsWith(`${href}/`);
               return (

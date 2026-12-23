@@ -46,57 +46,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  qdrant:
-    image: qdrant/qdrant:v1.12.4
-    container_name: cn-qdrant
-    ports:
-      - '6333:6333'
-      - '6334:6334'
-    environment:
-      QDRANT__SERVICE__API_KEY: local-dev-qdrant-key
-    volumes:
-      - qdrant-data:/qdrant/storage
-    healthcheck:
-      test: ['CMD-SHELL', 'bash -c ":> /dev/tcp/127.0.0.1/6333" || exit 1']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
-  minio:
-    # MinIO is no longer published on Docker Hub; quay.io is the official registry.
-    image: quay.io/minio/minio:RELEASE.2025-04-22T22-12-26Z
-    container_name: cn-minio
-    command: ['server', '/data', '--console-address', ':9001']
-    ports:
-      - '9000:9000'
-      - '9001:9001'
-    environment:
-      MINIO_ROOT_USER: chatninja
-      MINIO_ROOT_PASSWORD: chatninja-dev-secret
-    volumes:
-      - minio-data:/data
-    healthcheck:
-      test: ['CMD', 'mc', 'ready', 'local']
-      interval: 5s
-      timeout: 3s
-      retries: 20
-    restart: unless-stopped
-
-  minio-init:
-    image: quay.io/minio/mc:RELEASE.2025-04-16T18-13-26Z
-    container_name: cn-minio-init
-    depends_on:
-      minio:
-        condition: service_healthy
-    environment:
-      MINIO_ROOT_USER: chatninja
-      MINIO_ROOT_PASSWORD: chatninja-dev-secret
-    volumes:
-      - ./minio/init.sh:/init.sh:ro
-    entrypoint: ['/bin/sh', '/init.sh']
-    restart: 'no'
-
   # Magic links are viewable at http://localhost:8025. Resend has no local emulator,
   # so dev and test use SMTP against Mailpit instead (DECISIONS-LOG.md).
   mailpit:
@@ -112,18 +61,6 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # ~1 GB image plus a slow freshclam, and nothing in E1 scans a file.
-  # Declared now so E3 only has to flip the profile. docs/05 § File parsing.
-  clamav:
-    image: clamav/clamav:1.4
-    container_name: cn-clamav
-    profiles: ['full']
-    ports:
-      - '3310:3310'
-    restart: unless-stopped
-
 volumes:
   mongo-data:
   redis-data:
-  qdrant-data:
-  minio-data:

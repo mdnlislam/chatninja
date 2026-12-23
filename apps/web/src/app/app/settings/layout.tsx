@@ -1,6 +1,6 @@
 'use client';
 
-/** docs/09 § Settings: Account · Team · Identity. Keys keeps its page but only matters with the AI on. Billing arrives with E7. */
+/** docs/09 § Settings: Account · Team · Identity. Billing arrives with E7. */
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { ReactNode } from 'react';

@@ -15,7 +15,6 @@ import { z } from 'zod';
 import { corsPreflight, withApi } from '@/lib/api/handler';
 import { json } from '@/lib/api/problem';
 import { withPublicBot } from '@/lib/bots/publicBot';
-import { needsHuman } from '@/lib/chat/messages';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -45,13 +44,10 @@ export const POST = withApi({ public: true, cors: true, bodySchema }, async (ctx
         botId: bot._id,
         visitorSid: ctx.body.sid,
       })
-        .select('state')
+        .select('_id')
         .lean();
       if (!conversation) {
-        return json(
-          { human: needsHuman(bot, 'open'), contactCaptured: false, messages: [] },
-          { headers },
-        );
+        return json({ contactCaptured: false, messages: [] }, { headers });
       }
 
       const [messages, lead] = await Promise.all([
@@ -70,7 +66,6 @@ export const POST = withApi({ public: true, cors: true, bodySchema }, async (ctx
 
       return json(
         {
-          human: needsHuman(bot, conversation.state),
           contactCaptured: lead !== null,
           messages: messages.map((message) => ({
             id: message._id.toHexString(),
@@ -79,8 +74,6 @@ export const POST = withApi({ public: true, cors: true, bodySchema }, async (ctx
             text: message.content,
             // Only the visitor's own ids, so the widget can match its optimistic bubbles.
             clientMsgId: message.from === 'visitor' ? (message.clientMsgId ?? null) : null,
-            citations: message.citations ?? [],
-            feedback: message.feedback ?? null,
           })),
         },
         { headers },

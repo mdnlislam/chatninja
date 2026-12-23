@@ -58,13 +58,12 @@ describe('environment validation', () => {
       NODE_ENV: 'production',
       EMAIL_PROVIDER: 'console',
       COOKIE_DOMAIN: '.chatninja.ai',
-      SENTRY_DSN: 'https://example.ingest.sentry.io/1',
     });
     expect(result.success).toBe(false);
     expect(JSON.stringify(result.error?.issues)).toContain('EMAIL_PROVIDER');
   });
 
-  it('requires COOKIE_DOMAIN and SENTRY_DSN in production', () => {
+  it('requires COOKIE_DOMAIN and TURNSTILE_SECRET_KEY in production', () => {
     const result = serverEnvSchema.safeParse({
       ...exampleEnv,
       NODE_ENV: 'production',
@@ -74,7 +73,7 @@ describe('environment validation', () => {
     expect(result.success).toBe(false);
     const issues = JSON.stringify(result.error?.issues);
     expect(issues).toContain('COOKIE_DOMAIN');
-    expect(issues).toContain('SENTRY_DSN');
+    expect(issues).toContain('TURNSTILE_SECRET_KEY');
   });
 
   it('requires SMTP_URL when EMAIL_PROVIDER=smtp', () => {
@@ -90,11 +89,9 @@ describe('environment validation', () => {
     const parsed = parseServerEnv({
       ...exampleEnv,
       PORT: '4000',
-      ENABLE_QUEUE_UI: 'true',
       METRICS_ENABLED: '0',
     });
     expect(parsed.PORT).toBe(4000);
-    expect(parsed.ENABLE_QUEUE_UI).toBe(true);
     expect(parsed.METRICS_ENABLED).toBe(false);
   });
 });

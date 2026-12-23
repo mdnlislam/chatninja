@@ -6,4 +6,3 @@ export * from './logger';
 export * from './queues';
 export * from './rbac';
 export * from './redact';
-export * from './netguard';

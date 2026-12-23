@@ -12,7 +12,6 @@ import {
   AuditLog,
   DataKey,
   Membership,
-  ProviderKey,
   runAsSystem,
   runWithTenant,
 } from '@chatninja/db';
@@ -120,11 +119,6 @@ describe('model-level cross-tenant fuzz', () => {
     }
 
     const cases: { name: string; model: ScopedModel; foreignId: string }[] = [
-      {
-        name: 'ProviderKey',
-        model: ProviderKey,
-        foreignId: tenants.b.providerKeyId,
-      },
       { name: 'Account', model: Account, foreignId: tenants.b.accountId },
       {
         name: 'AuditLog',
@@ -159,6 +153,5 @@ describe('model-level cross-tenant fuzz', () => {
 
   it('counts only this tenant', async () => {
     expect(await asA(() => Bot.countDocuments({}))).toBe(1);
-    expect(await asA(() => ProviderKey.countDocuments({}))).toBe(1);
   });
 });

@@ -18,9 +18,6 @@ export {
   botSchema,
   BOT_E1_PATHS,
   BOT_STATUSES,
-  BOT_STRICTNESS,
-  BOT_TEMPLATES,
-  DEFAULT_FALLBACK_TEXT,
   DEFAULT_REPLY_PROMISE,
   DEFAULT_WELCOME,
   DEFAULT_UNANSWERED_MINUTES,
@@ -28,7 +25,7 @@ export {
   WIDGET_LAUNCHER_SHAPES,
   WIDGET_POSITIONS,
 } from './bot';
-export type { BotDocument, BotStatus, BotStrictness, BotTemplate } from './bot';
+export type { BotDocument, BotStatus } from './bot';
 
 export {
   Conversation,
@@ -41,17 +38,11 @@ export type { ConversationDocument } from './conversation';
 export { Lead, leadSchema, LEAD_SOURCES } from './lead';
 export type { LeadDocument, LeadSource } from './lead';
 
-export { Message, messageSchema, MESSAGE_FEEDBACK, MESSAGE_FROM, MESSAGE_TYPES } from './message';
-export type { MessageDocument, MessageFeedback } from './message';
-
-export { Chunk, chunkSchema } from './chunk';
-export type { ChunkDocument } from './chunk';
+export { Message, messageSchema, MESSAGE_FROM, MESSAGE_TYPES } from './message';
+export type { MessageDocument } from './message';
 
 export { DataKey, dataKeySchema } from './dataKey';
 export type { DataKeyDocument } from './dataKey';
-
-export { CrawledDocument, documentSchema, DOCUMENT_STATUSES } from './document';
-export type { DocumentDocument } from './document';
 
 export { LoginToken, loginTokenSchema, TOKEN_PURPOSES } from './loginToken';
 export type { LoginTokenDocument } from './loginToken';
@@ -59,17 +50,8 @@ export type { LoginTokenDocument } from './loginToken';
 export { Membership, membershipSchema } from './membership';
 export type { MembershipDocument } from './membership';
 
-export { ProviderKey, providerKeySchema, KEY_KINDS, KEY_STATUSES, PROVIDERS } from './providerKey';
-export type { ProviderKeyDocument } from './providerKey';
-
 export { Session, sessionSchema } from './session';
 export type { SessionDocument } from './session';
-
-export { Source, sourceSchema, SOURCE_SCHEDULES, SOURCE_STATUSES, SOURCE_TYPES } from './source';
-export type { SourceDocument, SourceStatus, SourceType } from './source';
-
-export { UsageEvent, usageEventSchema, USAGE_KINDS } from './usageEvent';
-export type { UsageEventDocument } from './usageEvent';
 
 export { User, userSchema } from './user';
 export type { UserDocument } from './user';

@@ -6,19 +6,15 @@
  * Sending is optimistic: the reply shows immediately and is confirmed by the server's copy.
  * If the request fails the text stays on screen with a Retry that reuses the same
  * `clientMsgId`, so a reply that did arrive is never stored twice.
- *
- * "Add as Q&A" stays from E6: the question a visitor asked and the bot fumbled becomes an
- * authoritative answer (docs/09 acceptance D3).
  */
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useBot } from '@/components/BotWorkspace';
-import { Dialog } from '@/components/Dialog';
-import { Badge, Button, ErrorNote, Field, Loading, TextArea, useToast } from '@/components/ui';
+import { Badge, Button, ErrorNote, Loading, TextArea, useToast } from '@/components/ui';
 import { apiFetch } from '@/lib/api/client';
-import { useAction, usePolling } from '@/lib/api/useApi';
+import { usePolling } from '@/lib/api/useApi';
 import { STATE_LABEL, STATE_TONE } from '@/lib/bots/conversationState';
 import { mergeMessages } from '@/lib/bots/transcript';
 import type { ConversationDetail, TranscriptMessage } from '@/lib/bots/types';
@@ -48,7 +44,6 @@ function Thread({ conversationId }: { conversationId: string }) {
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [qnaFor, setQnaFor] = useState<string | null>(null);
 
   const lastSeq = useRef(0);
   const syncing = useRef(false);
@@ -112,18 +107,7 @@ function Thread({ conversationId }: { conversationId: string }) {
         body: JSON.stringify({ content: item.content, clientMsgId: item.clientMsgId }),
       });
       setMessages((current) =>
-        mergeMessages(current, [
-          {
-            ...message,
-            from: 'agent',
-            content: item.content,
-            citations: [],
-            feedback: null,
-            model: null,
-            cacheHit: false,
-            latencyMs: null,
-          },
-        ]),
+        mergeMessages(current, [{ ...message, from: 'agent', content: item.content }]),
       );
       setOutgoing((current) => current.filter((row) => row.clientMsgId !== item.clientMsgId));
       void sync();
@@ -222,15 +206,7 @@ function Thread({ conversationId }: { conversationId: string }) {
         }}
       >
         {messages.map((message) => (
-          <MessageRow
-            key={message.id}
-            message={message}
-            onAddQna={
-              bot.aiEnabled && message.from === 'visitor'
-                ? () => setQnaFor(message.content)
-                : undefined
-            }
-          />
+          <MessageRow key={message.id} message={message} />
         ))}
         {outgoing.map((item) => (
           <div key={item.clientMsgId} className="flex flex-col items-end gap-1">
@@ -291,27 +267,12 @@ function Thread({ conversationId }: { conversationId: string }) {
             Send
           </Button>
         </div>
-        {!detail.human && (
-          <p className="text-2xs" style={{ color: 'var(--cn-fg-muted)' }}>
-            The AI is answering this one. Replying takes it over until you close it.
-          </p>
-        )}
       </form>
-
-      {qnaFor !== null && (
-        <QnaDialog botId={bot.id} question={qnaFor} onClose={() => setQnaFor(null)} />
-      )}
     </section>
   );
 }
 
-function MessageRow({
-  message,
-  onAddQna,
-}: {
-  message: TranscriptMessage;
-  onAddQna: (() => void) | undefined;
-}) {
+function MessageRow({ message }: { message: TranscriptMessage }) {
   const mine = message.from === 'agent';
   return (
     <div className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
@@ -324,12 +285,6 @@ function MessageRow({
         {new Date(message.createdAt).toLocaleTimeString([], {
           timeStyle: 'short',
         })}
-        {message.cacheHit && <Badge>cached</Badge>}
-        {message.feedback !== null && (
-          <Badge tone={message.feedback === 'up' ? 'success' : 'danger'}>
-            {message.feedback === 'up' ? 'helpful' : 'not helpful'}
-          </Badge>
-        )}
       </span>
       <p
         className="max-w-[85%] rounded-[var(--radius-card)] px-3 py-2 text-sm break-words whitespace-pre-wrap"
@@ -341,89 +296,6 @@ function MessageRow({
       >
         {message.content}
       </p>
-      {message.citations.length > 0 && (
-        <ul className="flex flex-col gap-0.5 ps-3 text-2xs" style={{ color: 'var(--cn-fg-muted)' }}>
-          {message.citations.map((citation, index) => (
-            <li key={`${message.id}-${String(index)}`}>
-              [{index + 1}]{' '}
-              {citation.url === null ? (
-                (citation.title ?? 'Untitled')
-              ) : (
-                <a
-                  href={citation.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="underline underline-offset-2"
-                >
-                  {citation.title ?? citation.url}
-                </a>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-      {onAddQna !== undefined && (
-        <Button variant="ghost" onClick={onAddQna}>
-          Add as Q&amp;A
-        </Button>
-      )}
     </div>
-  );
-}
-
-function QnaDialog({
-  botId,
-  question,
-  onClose,
-}: {
-  botId: string;
-  question: string;
-  onClose: () => void;
-}) {
-  const toast = useToast();
-  const { busy, error, run } = useAction();
-  const [answer, setAnswer] = useState('');
-
-  async function save(): Promise<void> {
-    const created = await run(() =>
-      apiFetch(`/api/v1/bots/${botId}/sources`, {
-        method: 'POST',
-        body: JSON.stringify({ type: 'qna', question, answer }),
-      }),
-    );
-    if (created) {
-      toast('Added as an authoritative answer');
-      onClose();
-    }
-  }
-
-  return (
-    <Dialog title="Add as Q&A" description={question} onClose={onClose}>
-      <Field
-        label="The answer you want next time"
-        hint="This becomes authoritative and outranks crawled pages."
-      >
-        {({ id, describedBy }) => (
-          <TextArea
-            id={id}
-            aria-describedby={describedBy}
-            rows={3}
-            value={answer}
-            onChange={(event) => setAnswer(event.target.value)}
-          />
-        )}
-      </Field>
-      {error !== null && <ErrorNote message={error} />}
-      <div className="flex justify-end gap-2">
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="primary"
-          disabled={busy || answer.trim() === ''}
-          onClick={() => void save()}
-        >
-          {busy ? 'Saving…' : 'Save Q&A'}
-        </Button>
-      </div>
-    </Dialog>
   );
 }

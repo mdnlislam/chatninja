@@ -1,4 +1,3 @@
-import './polyfill';
 import './env';
 
 /**
@@ -15,14 +14,11 @@ import { Worker } from 'bullmq';
 
 import { startHealthServer } from './health.js';
 import { installSignalHandlers } from './lib/shutdown.js';
-import { installStorage } from './lib/storage.js';
-import { closeFetchers } from './processors/crawl/index.js';
 import { PROCESSORS, resolveQueues } from './processors/index.js';
 import { startUnansweredSweep } from './unansweredSweep.js';
 
 async function main(): Promise<void> {
   await connect();
-  installStorage();
 
   // Without Redis there are no queues; only the unanswered emails run, straight from MongoDB.
   const sweep = hasRedis() ? undefined : startUnansweredSweep();
@@ -51,7 +47,6 @@ async function main(): Promise<void> {
     closeHealthServer: health.close,
     afterClose: async () => {
       await sweep?.stop();
-      await closeFetchers();
     },
   });
 

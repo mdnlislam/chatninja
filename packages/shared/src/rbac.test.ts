@@ -42,12 +42,6 @@ describe('permission matrix', () => {
     expect(can('admin', 'member:invite')).toBe(true);
   });
 
-  it('never lets an agent touch key material', () => {
-    expect(can('agent', 'key:read')).toBe(false);
-    expect(can('agent', 'key:create')).toBe(false);
-    expect(can('agent', 'key:delete')).toBe(false);
-  });
-
   it('gives client_viewer no write permission anywhere', () => {
     for (const action of WRITE_ACTIONS) {
       expect(can('client_viewer', action), `client_viewer must not hold ${action}`).toBe(false);

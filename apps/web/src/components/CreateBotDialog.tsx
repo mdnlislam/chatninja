@@ -1,8 +1,7 @@
 'use client';
 
 /**
- * Names a new bot. It starts as published live chat with the AI off, so there is no template,
- * model or key to choose before it works.
+ * Names a new bot. It is live as soon as it is created.
  */
 import { useState } from 'react';
 

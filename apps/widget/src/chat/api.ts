@@ -1,39 +1,8 @@
 /**
- * The widget's HTTP client. docs/06 § Streaming contract, docs/08 § Features.
- *
- * `fetch` with a manual SSE parser rather than `EventSource`, for two reasons EventSource
- * cannot do: the request is a POST with a JSON body, and it must carry no credentials —
- * the visitor's session on the CUSTOMER's site is none of our business, and sending it
- * would make the CORS policy on the API a real one rather than the formality it is.
+ * The widget's HTTP client. It sends no credentials: the visitor's session on the CUSTOMER's
+ * site is none of our business.
  */
-export interface ChatEventFrame {
-  event: string;
-  data: Record<string, unknown>;
-}
-
-export interface Citation {
-  chunkId: string;
-  documentId: string;
-  title: string | null;
-  url: string | null;
-  snippet: string;
-  score: number;
-}
-
 const JSON_HEADERS = { 'content-type': 'application/json' };
-
-/**
- * Reads a string field out of a frame.
- *
- * The frame is `JSON.parse` output, so every value is `unknown` and a malformed or
- * hostile frame could hold an object where a string belongs — `String(value)` would then
- * render "[object Object]" into the transcript. Anything that is not already a string is
- * treated as absent.
- */
-export function frameString(data: Record<string, unknown>, key: string, fallback = ''): string {
-  const value = data[key];
-  return typeof value === 'string' ? value : fallback;
-}
 
 async function postJson(url: string, body: unknown): Promise<Response> {
   return fetch(url, {
@@ -44,103 +13,35 @@ async function postJson(url: string, body: unknown): Promise<Response> {
   });
 }
 
-/**
- * Splits an SSE byte stream into frames.
- *
- * The buffer is kept across reads because a chunk boundary falls wherever TCP decides, not
- * where a frame ends: a 4 KB read routinely cuts a `data:` line in half, and parsing each
- * read independently would drop exactly the tokens that straddle a boundary.
- */
-export async function* readSse(response: Response): AsyncGenerator<ChatEventFrame> {
-  const body = response.body;
-  if (!body) return;
+export type SendResult =
+  { ok: true; messageId: string; seq: number } | { ok: false; code: string; message: string };
 
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let buffer = '';
-
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      let split = buffer.indexOf('\n\n');
-      while (split !== -1) {
-        const raw = buffer.slice(0, split);
-        buffer = buffer.slice(split + 2);
-        split = buffer.indexOf('\n\n');
-
-        let event = 'message';
-        const dataLines: string[] = [];
-        for (const line of raw.split('\n')) {
-          // A comment line is the heartbeat (docs/06 § Streaming contract); ignore it.
-          if (line.startsWith(':')) continue;
-          if (line.startsWith('event:')) event = line.slice(6).trim();
-          else if (line.startsWith('data:')) dataLines.push(line.slice(5).trim());
-        }
-        if (dataLines.length === 0) continue;
-
-        try {
-          yield { event, data: JSON.parse(dataLines.join('\n')) as Record<string, unknown> };
-        } catch {
-          // A truncated frame is not worth tearing the stream down for.
-        }
-      }
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-export interface SendMessageOptions {
+/** Sends one message. Throws when the network fails, so the caller can offer a retry. */
+export async function sendMessage(options: {
   apiUrl: string;
   botId: string;
   sid: string;
   message: string;
   clientMsgId: string;
-  pageUrl?: string;
-  turnstileToken?: string;
+  pageUrl: string;
   channel: 'widget' | 'hosted';
-  signal?: AbortSignal;
-}
-
-export async function* sendMessage(options: SendMessageOptions): AsyncGenerator<ChatEventFrame> {
-  const response = await fetch(`${options.apiUrl}/api/v1/chat`, {
-    method: 'POST',
-    headers: JSON_HEADERS,
-    credentials: 'omit',
-    ...(options.signal ? { signal: options.signal } : {}),
-    body: JSON.stringify({
-      botId: options.botId,
-      sid: options.sid,
-      message: options.message,
-      clientMsgId: options.clientMsgId,
-      channel: options.channel,
-      ...(options.pageUrl ? { pageUrl: options.pageUrl } : {}),
-      ...(options.turnstileToken ? { turnstileToken: options.turnstileToken } : {}),
-    }),
-  });
-
-  if (!response.ok) {
-    const problem = (await response.json().catch(() => ({}))) as {
-      code?: string;
-      title?: string;
-      detail?: string;
-    };
-    yield {
-      event: 'error',
-      data: {
-        // Refused before it was stored, as opposed to an answer that failed midway.
-        unsent: true,
-        code: problem.code ?? String(response.status),
-        message: problem.detail ?? problem.title ?? 'Something went wrong.',
-      },
-    };
-    return;
+}): Promise<SendResult> {
+  const { apiUrl, ...body } = options;
+  const response = await postJson(`${apiUrl}/api/v1/chat`, body);
+  if (response.ok) {
+    const stored = (await response.json()) as { messageId: string; seq: number };
+    return { ok: true, ...stored };
   }
-
-  yield* readSse(response);
+  const problem = (await response.json().catch(() => ({}))) as {
+    code?: string;
+    title?: string;
+    detail?: string;
+  };
+  return {
+    ok: false,
+    code: problem.code ?? String(response.status),
+    message: problem.detail ?? problem.title ?? 'Something went wrong.',
+  };
 }
 
 export interface TranscriptEvent {
@@ -149,13 +50,9 @@ export interface TranscriptEvent {
   from: 'visitor' | 'ai' | 'agent' | 'system';
   text: string;
   clientMsgId: string | null;
-  citations: Citation[];
-  feedback: 'up' | 'down' | null;
 }
 
 export interface TranscriptDelta {
-  /** A person, not the AI, is answering. */
-  human: boolean;
   contactCaptured: boolean;
   messages: TranscriptEvent[];
 }
@@ -177,19 +74,6 @@ export async function fetchEvents(options: {
   } catch {
     return null;
   }
-}
-
-export async function sendFeedback(options: {
-  apiUrl: string;
-  botId: string;
-  messageId: string;
-  feedback: 'up' | 'down' | null;
-}): Promise<void> {
-  await postJson(`${options.apiUrl}/api/v1/chat/feedback`, {
-    botId: options.botId,
-    messageId: options.messageId,
-    feedback: options.feedback,
-  });
 }
 
 export async function submitLead(options: {

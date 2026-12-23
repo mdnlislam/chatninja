@@ -3,7 +3,7 @@
  *
  * The S2 suite fails loudly on an unmapped segment rather than skipping the route. That is
  * the forcing function that keeps the gate honest as E2 through E20 add routes: a new
- * `[sourceId]` route cannot be merged without deciding what a cross-tenant probe of it
+ * `[leadId]` route cannot be merged without deciding what a cross-tenant probe of it
  * looks like. Enumeration is never a hand-maintained list of paths.
  */
 import type { SeededTenant } from '../fixtures/seedTwoTenants.js';
@@ -13,8 +13,6 @@ export type ParamResolver = (foreign: SeededTenant) => string;
 export const PARAM_RESOLVERS: Record<string, ParamResolver> = {
   id: (foreign) => foreign.botId,
   botId: (foreign) => foreign.botId,
-  keyId: (foreign) => foreign.providerKeyId,
-  sourceId: (foreign) => foreign.sourceId,
   accountId: (foreign) => foreign.accountId,
   memberId: (foreign) => foreign.agentId,
   userId: (foreign) => foreign.agentId,
@@ -29,14 +27,10 @@ export const PARAM_RESOLVERS: Record<string, ParamResolver> = {
 };
 
 /**
- * `/api/v1/keys/[id]` and `/api/v1/bots/[id]` share the segment name `id` but need
- * different foreign ids, so the path disambiguates where it matters.
+ * For routes that share a segment name but need different foreign ids: the path disambiguates.
  */
 export const PATH_SPECIFIC_RESOLVERS: { match: RegExp; segment: string; resolve: ParamResolver }[] =
-  [
-    { match: /^\/api\/v1\/keys\//, segment: 'id', resolve: (foreign) => foreign.providerKeyId },
-    { match: /^\/api\/v1\/bots\//, segment: 'id', resolve: (foreign) => foreign.botId },
-  ];
+  [{ match: /^\/api\/v1\/bots\//, segment: 'id', resolve: (foreign) => foreign.botId }];
 
 /**
  * A body that PASSES each route's Zod schema.
@@ -47,17 +41,9 @@ export const PATH_SPECIFIC_RESOLVERS: { match: RegExp; segment: string; resolve:
  * that no probe was rejected as `validation_failed`, which is what keeps this map honest as
  * routes gain fields.
  *
- * Matched longest-pattern-first, so `/bots/[id]/sources/[sourceId]` wins over `/bots/[id]`.
+ * Matched longest-pattern-first, so `/bots/[id]/conversations/[conversationId]` wins over `/bots/[id]`.
  */
 export const PROBE_BODIES: { match: RegExp; body: Record<string, unknown> }[] = [
-  {
-    match: /^\/api\/v1\/bots\/\[id\]\/sources$/,
-    body: { type: 'url', url: 'https://hijack.example/page', render: false },
-  },
-  {
-    match: /^\/api\/v1\/bots\/\[id\]\/sources\/\[sourceId\]\/resync$/,
-    body: {},
-  },
   {
     match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]\/messages$/,
     body: { content: 'hijack', clientMsgId: 'hijack-1' },
@@ -66,7 +52,6 @@ export const PROBE_BODIES: { match: RegExp; body: Record<string, unknown> }[] = 
     match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]$/,
     body: { state: 'closed' },
   },
-  { match: /^\/api\/v1\/keys$/, body: { provider: 'openai', secret: 'sk-hijack', label: 'h' } },
   {
     match: /^\/api\/v1\/members$/,
     body: { email: 'hijack@example.test', role: 'agent' },

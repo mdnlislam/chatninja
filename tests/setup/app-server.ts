@@ -78,14 +78,12 @@ export default async function setup(): Promise<() => Promise<void>> {
         // production guards consult, and this is a test deployment.
         NODE_ENV: 'production',
         APP_ENV: 'test',
-        ALLOW_PRIVATE_FETCH: 'true',
         MONGODB_DB: TEST_DB_NAME,
         PORT: String(APP_PORT),
         APP_URL,
         API_URL: APP_URL,
         COOKIE_DOMAIN: '',
         EMAIL_PROVIDER: 'console',
-        SENTRY_DSN: '',
         // warn, not silent: a 500 from a route under test must be diagnosable.
         LOG_LEVEL: 'warn',
       },

@@ -6,9 +6,6 @@ import { Schema, type InferSchemaType, type Model } from 'mongoose';
 import { defineModel } from './registry';
 
 export const MESSAGE_FROM = ['visitor', 'ai', 'agent', 'system'] as const;
-export const MESSAGE_FEEDBACK = ['up', 'down'] as const;
-export type MessageFeedback = (typeof MESSAGE_FEEDBACK)[number];
-
 export const MESSAGE_TYPES = [
   'text',
   'file',
@@ -18,18 +15,6 @@ export const MESSAGE_TYPES = [
   'form',
   'note',
 ] as const;
-
-const citationSchema = new Schema(
-  {
-    chunkId: { type: String, required: true },
-    documentId: { type: String, required: true },
-    title: { type: String, default: null },
-    url: { type: String, default: null },
-    snippet: { type: String, required: true },
-    score: { type: Number, required: true },
-  },
-  { _id: false, tenancy: false },
-);
 
 const messageSchema = new Schema(
   {
@@ -43,14 +28,6 @@ const messageSchema = new Schema(
     authorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     type: { type: String, enum: MESSAGE_TYPES, required: true, default: 'text' },
     content: { type: String, required: true, default: '' },
-    citations: { type: [citationSchema], default: [] },
-    model: { type: String, default: null },
-    tokensIn: { type: Number, default: null },
-    tokensOut: { type: Number, default: null },
-    cacheHit: { type: Boolean, default: false },
-    latencyMs: { type: Number, default: null },
-    /** Thumbs on an AI answer (docs/08 § Features). Null until the visitor votes. */
-    feedback: { type: String, enum: [...MESSAGE_FEEDBACK, null], default: null },
   },
   { timestamps: true, collection: 'messages' },
 );

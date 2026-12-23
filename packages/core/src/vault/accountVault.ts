@@ -13,8 +13,7 @@
  * a ciphertext copied into another field, another document, or another account fails to
  * authenticate even for someone with full database write access.
  *
- * Decryption is confined to this module and to packages/llm/src (the gateway's key
- * resolver) by an ESLint no-restricted-imports zone over the raw primitives.
+ * Decryption is confined to this module by an ESLint no-restricted-imports zone over the raw primitives.
  */
 import { inspect } from 'node:util';
 

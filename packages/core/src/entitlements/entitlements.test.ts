@@ -2,16 +2,9 @@
  * docs/11-licensing-onboarding.md § Feature flags · docs/02 § Commercial (fair use)
  * CLAUDE.md rules 2 and 3.
  */
-import { FeatureNotAvailableError } from '@chatninja/shared';
 import { describe, expect, it } from 'vitest';
 
-import {
-  canCreateBot,
-  checkLimit,
-  hasFeature,
-  requireFeature,
-  type EntitledAccount,
-} from './index';
+import { canCreateBot, hasFeature, type EntitledAccount } from './index';
 
 const pro: EntitledAccount = {
   tier: 'pro',
@@ -37,38 +30,6 @@ describe('features', () => {
 
   it('treats an absent flag as off', () => {
     expect(hasFeature(pro, 'white_label')).toBe(false);
-  });
-
-  it('requireFeature throws a 403 problem for a missing feature', () => {
-    expect(() => requireFeature(pro, 'badge_removal')).not.toThrow();
-
-    const thrown = (() => {
-      try {
-        requireFeature(starter, 'channels');
-        return undefined;
-      } catch (error) {
-        return error;
-      }
-    })();
-
-    expect(thrown).toBeInstanceOf(FeatureNotAvailableError);
-    expect((thrown as FeatureNotAvailableError).status).toBe(403);
-    expect((thrown as FeatureNotAvailableError).toProblem().code).toBe('feature_not_available');
-  });
-});
-
-describe('fair use is soft', () => {
-  it('warns at 80% and reports exceeded at 100%, never refusing', () => {
-    expect(checkLimit(100, 500).status).toBe('ok');
-    expect(checkLimit(400, 500).status).toBe('warning');
-    expect(checkLimit(500, 500).status).toBe('exceeded');
-    // Above the cap is a reportable state, not an error: existing content stays live.
-    expect(checkLimit(900, 500).status).toBe('exceeded');
-    expect(checkLimit(900, 500).ratio).toBe(1.8);
-  });
-
-  it('handles a zero limit without dividing by zero', () => {
-    expect(checkLimit(5, 0)).toMatchObject({ status: 'ok', ratio: 0 });
   });
 });
 

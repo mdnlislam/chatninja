@@ -9,26 +9,20 @@
     "./vault": "./src/vault/index.ts",
     "./queue": "./src/queue/index.ts",
     "./email": "./src/email/index.ts",
-    "./entitlements": "./src/entitlements/index.ts",
-    "./storage": "./src/storage/index.ts"
+    "./entitlements": "./src/entitlements/index.ts"
   },
   "scripts": {
     "build": "echo 'source-only package; nothing to build'",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.901.0",
     "@chatninja/db": "workspace:*",
     "@chatninja/shared": "workspace:*",
-    "@qdrant/js-client-rest": "^1.19.0",
     "bullmq": "^6.3.6",
-    "cloudinary": "^2.11.0",
     "ioredis": "^6.0.0",
-    "js-tiktoken": "^1.0.21",
     "mongoose": "^9.10.1",
     "nodemailer": "^10.0.10",
-    "resend": "^6.28.0",
-    "zod": "^4.6.5"
+    "resend": "^6.28.0"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

@@ -1,7 +1,7 @@
 /**
  * Two fully populated, mutually invisible accounts. This is the fixture both gates run
  * against: S2 proves account A can never reach account B's rows, and S1 proves B's
- * provider-key secret never leaves the vault.
+ * Slack webhook never leaves the vault.
  *
  * Every string field carries a per-run marker, so an assertion can search a response body
  * for "anything belonging to B" without knowing which field leaked.
@@ -18,8 +18,6 @@ import {
   Lead,
   Membership,
   Message,
-  ProviderKey,
-  Source,
   runAsSystem,
   runWithTenant,
   User,
@@ -41,8 +39,6 @@ export interface SeededTenant {
   viewerEmail: string;
   botId: string;
   botSlug: string;
-  sourceId: string;
-  providerKeyId: string;
   conversationId: string;
   messageId: string;
   leadId: string;
@@ -66,11 +62,9 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
   const agentId = new Types.ObjectId();
   const viewerId = new Types.ObjectId();
   const botId = new Types.ObjectId();
-  const sourceId = new Types.ObjectId();
   const conversationId = new Types.ObjectId();
   const messageId = new Types.ObjectId();
   const leadId = new Types.ObjectId();
-  const keyId = new Types.ObjectId();
   const auditId = new Types.ObjectId();
 
   const ownerEmail = `owner-${label}-${runSuffix}@example.test`;
@@ -106,22 +100,6 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
     { accountId, userId: viewerId, role: 'client_viewer', acceptedAt: new Date() },
   ]);
 
-  await Bot.insertMany([
-    { _id: botId, accountId, name: `Bot ${marker}`, slug: botSlug, status: 'published' },
-  ]);
-
-  await Source.insertMany([
-    {
-      _id: sourceId,
-      accountId,
-      botId,
-      type: 'text',
-      title: `Source ${marker}`,
-      text: `Fixture source ${marker}`,
-      status: 'ready',
-    },
-  ]);
-
   /*
    * Genuine key material, minted through the real vault rather than hand-written rows.
    * A fixture with a fabricated masterKeyId cannot be unwrapped, so every S1 assertion
@@ -129,32 +107,31 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
    * ciphertext would not prove that the encryption path keeps the canary out of responses.
    */
   const scoped = accountId.toHexString();
-  const { dekId, encryptedSecret } = await runWithTenant({ accountId: scoped }, async () => {
+  const { dekId, slackWebhookSecret } = await runWithTenant({ accountId: scoped }, async () => {
     const dek = await ensureAccountDek(scoped);
     const ciphertext = await encryptField(
-      'providerKeys',
-      'encryptedSecret',
-      `${S1_CANARY}:${label}`,
+      'bots',
+      'slackWebhookSecret',
+      `https://hooks.slack.com/services/${S1_CANARY}/${label}`,
       scoped,
     );
-    return { dekId: dek, encryptedSecret: ciphertext };
+    return { dekId: dek, slackWebhookSecret: ciphertext };
   });
 
-  await ProviderKey.insertMany([
+  await Bot.insertMany([
     {
-      _id: keyId,
+      _id: botId,
       accountId,
-      provider: 'openai',
-      kind: 'chat',
-      label: `Key ${marker}`,
-      encryptedSecret,
-      last4: S1_CANARY.slice(-4),
-      status: 'ok',
+      name: `Bot ${marker}`,
+      slug: botSlug,
+      status: 'published',
+      slackWebhookSecret,
+      handoff: { slackEnabled: true },
     },
   ]);
 
   /*
-   * A conversation, its AI answer and a lead: the rows E5 and E6 added routes for. The S2
+   * A conversation, the team's answer and a lead: the rows E5 and E6 added routes for. The S2
    * fuzz walks the App Router tree, so `/api/v1/bots/[id]/conversations/[conversationId]`
    * is probed with another account's ids the moment it exists — but only if the fixture can
    * supply one, which is what these are for.
@@ -190,9 +167,9 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
       botId,
       conversationId,
       seq: 2,
-      from: 'ai',
+      from: 'agent',
       type: 'text',
-      content: `Bot answered ${marker}`,
+      content: `Agent answered ${marker}`,
     },
   ]);
 
@@ -235,8 +212,6 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
     viewerEmail,
     botId: botId.toHexString(),
     botSlug,
-    sourceId: sourceId.toHexString(),
-    providerKeyId: keyId.toHexString(),
     conversationId: conversationId.toHexString(),
     messageId: messageId.toHexString(),
     leadId: leadId.toHexString(),
@@ -262,8 +237,6 @@ export async function seedTwoTenants(): Promise<TwoTenants> {
         other.ownerEmail,
         other.botId,
         other.botSlug,
-        other.sourceId,
-        other.providerKeyId,
         other.conversationId,
         other.messageId,
         other.leadId,
@@ -282,11 +255,9 @@ export async function clearSeededTenants(): Promise<void> {
       Account.deleteMany({ slug: /^acct-[ab]-/ }).setOptions({ skipTenancy: true }),
       Membership.deleteMany({}).setOptions({ skipTenancy: true }),
       Bot.deleteMany({}).setOptions({ skipTenancy: true }),
-      Source.deleteMany({}).setOptions({ skipTenancy: true }),
       Conversation.deleteMany({}).setOptions({ skipTenancy: true }),
       Message.deleteMany({}).setOptions({ skipTenancy: true }),
       Lead.deleteMany({}).setOptions({ skipTenancy: true }),
-      ProviderKey.deleteMany({}).setOptions({ skipTenancy: true }),
       DataKey.deleteMany({}).setOptions({ skipTenancy: true }),
       AuditLog.deleteMany({}).setOptions({ skipTenancy: true }),
     ]);

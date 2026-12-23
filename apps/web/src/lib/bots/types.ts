@@ -11,21 +11,8 @@ export interface BotSummary {
   name: string;
   slug: string;
   status: 'draft' | 'published' | 'archived';
-  chatKeyId: string | null;
-  embeddingKeyId: string | null;
-  provider: string;
-  model: string;
-  embeddingModel: string;
-  temperature: number;
-  template: string;
-  systemPrompt: string;
   persona: { name: string; avatarUrl: string };
-  strictness: 'strict' | 'balanced' | 'permissive';
-  fallbackText: string;
-  guardrails: { blockedTopics: string[]; noCompetitors: boolean; noLegalMedical: boolean };
-  aiEnabled: boolean;
   welcome: string;
-  suggested: string[];
   language: string;
   badgeVisible: boolean;
   theme: {
@@ -41,53 +28,15 @@ export interface BotSummary {
   };
   allowedOrigins: string[];
   handoff: {
-    triggers: { onRequest: boolean; onDoubleFallback: boolean; keywords: string[] };
     slackEnabled: boolean;
     emails: string[];
     contactFormEnabled: boolean;
     replyPromise: string;
     unanswered: { enabled: boolean; afterMinutes: number };
   };
-  cache: { enabled: boolean; ttlHours: number };
   rateLimit: { perVisitorPer10m: number };
-  stats: { characters: number; pages: number; chunks: number };
-  contentVersion: number;
-  sourceCount?: number;
   createdAt: string;
   updatedAt: string;
-}
-
-export interface SourceSummary {
-  id: string;
-  type: 'website' | 'url' | 'file' | 'text' | 'qna';
-  title: string | null;
-  status: 'queued' | 'crawling' | 'parsing' | 'embedding' | 'ready' | 'error' | 'paused';
-  error: string | null;
-  pages: number;
-  pagesTotal: number;
-  characters: number;
-  chunks: number;
-  lastSyncedAt: string | null;
-  config: Record<string, unknown> | null;
-  createdAt: string;
-}
-
-export interface FairUseReport {
-  status: 'ok' | 'warning' | 'exceeded';
-  message?: string;
-  pages?: { used: number; limit: number; ratio: number };
-  characters?: { used: number; limit: number; ratio: number };
-}
-
-export interface ProviderKeySummary {
-  id: string;
-  provider: string;
-  kind: 'chat' | 'embedding' | 'crawler';
-  label: string;
-  baseUrl: string | null;
-  last4: string;
-  status: 'ok' | 'invalid' | 'rate_limited' | 'unverified';
-  lastVerifiedAt: string | null;
 }
 
 export interface MemberSummary {
@@ -106,7 +55,6 @@ export interface AccountSummary {
   tier: string;
   features: Record<string, boolean>;
   limits: { bots: number; charsPerBot: number; pagesPerBot: number; concurrentVisitors: number };
-  trial: { used: number; cap: number };
   retentionDays: number | null;
   identityConfigured: boolean;
   identitySetAt: string | null;
@@ -122,7 +70,6 @@ export interface ConversationSummary {
   lastText: string | null;
   lastMessageAt: string | null;
   unread: number;
-  feedback: number;
   createdAt: string;
 }
 
@@ -130,8 +77,6 @@ export interface ConversationDetail {
   id: string;
   channel: string;
   state: 'open' | 'handoff' | 'closed';
-  /** A person, not the AI, answers this conversation. */
-  human: boolean;
   unread: number;
   contact: { name: string | null; email: string | null };
   pageUrl: string | null;
@@ -143,11 +88,6 @@ export interface TranscriptMessage {
   seq: number;
   from: 'visitor' | 'ai' | 'agent' | 'system';
   content: string;
-  citations: { title: string | null; url: string | null; snippet: string; score: number }[];
-  feedback: 'up' | 'down' | null;
-  model: string | null;
-  cacheHit: boolean;
-  latencyMs: number | null;
   createdAt: string;
 }
 

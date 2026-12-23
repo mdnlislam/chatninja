@@ -46,11 +46,7 @@ export function redis(): Redis {
 
 const queues = new Map<QueueName, Queue>();
 
-/**
- * BullMQ duplicates and may block a connection (it SUBSCRIBEs). Crawl state uses
- * `redis()` for SADD/GET; sharing that instance with a Worker makes SCARD return
- * 0 and I1 complete after the first page.
- */
+/** Each Queue and Worker gets its own connection: BullMQ may block the one it is given. */
 export function bullmqConnection(): Redis {
   if (!hasRedis()) throw new Error('Set REDIS_URL: background jobs need Redis.');
   return redis().duplicate();
@@ -80,14 +76,6 @@ export function getQueue(name: QueueName): Queue {
 /** Which queue a job name runs on. Keeps the docs/04 queue list authoritative. */
 const JOB_QUEUES: Record<JobName, QueueName> = {
   'dek.rewrap': 'reconcile',
-  // docs/05 § Pipeline: each stage is its own queue so a slow crawl cannot starve embedding,
-  // and so a per-queue concurrency can be tuned independently.
-  'source.ingest': 'crawl',
-  'crawl.page': 'crawl',
-  'parse.source': 'parse',
-  'embed.document': 'embed',
-  'purge.source': 'purge',
-  'notify.handoff': 'notify',
   'notify.unanswered': 'notify',
 };
 

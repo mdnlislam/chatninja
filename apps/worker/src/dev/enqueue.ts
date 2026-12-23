@@ -2,9 +2,6 @@
  * Development helper: push a job without going through the UI.
  *
  *   pnpm --filter @chatninja/worker enqueue dek.rewrap '{"accountId":"..."}'
- *
- * Worth its twenty lines several times over from E3 onward, when a crawl has to be
- * re-triggered dozens of times while a parser is being written.
  */
 import { closeQueues, enqueue } from '@chatninja/core';
 import { activeMasterKey } from '@chatninja/core/vault';

@@ -93,7 +93,6 @@ export function panelStyles(): string {
 
 @media (prefers-reduced-motion: reduce) {
   .cn-panel { animation: none; }
-  .cn-citations-body { transition: none; }
 }
 
 /* Header ------------------------------------------------------------------ */
@@ -153,7 +152,6 @@ export function panelStyles(): string {
 
 .cn-row { display: flex; }
 .cn-row[data-from='visitor'] { flex-direction: column; align-items: flex-end; }
-.cn-bubble .cn-author { margin: 0 0 2px; font-size: 12px; color: var(--cn-fg-muted); }
 .cn-retry {
   border: 0;
   background: transparent;
@@ -201,72 +199,7 @@ export function panelStyles(): string {
 }
 .cn-bubble pre code { background: none; padding: 0; }
 
-/* docs/17 § Surfaces: a soft caret while text streams. */
-.cn-caret {
-  display: inline-block;
-  width: 2px;
-  height: 1em;
-  margin-inline-start: 2px;
-  vertical-align: text-bottom;
-  background: currentColor;
-  animation: cn-blink 1s steps(2, start) infinite;
-}
-@keyframes cn-blink { to { visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { .cn-caret { animation: none; } }
-
-.cn-typing { display: inline-flex; gap: 4px; padding: 4px 0; }
-.cn-typing span {
-  width: 6px; height: 6px; border-radius: 3px;
-  background: var(--cn-fg-muted);
-  animation: cn-bounce 1.2s var(--cn-ease) infinite;
-}
-.cn-typing span:nth-child(2) { animation-delay: 0.15s; }
-.cn-typing span:nth-child(3) { animation-delay: 0.3s; }
-@keyframes cn-bounce { 0%, 60%, 100% { opacity: 0.3; } 30% { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .cn-typing span { animation: none; } }
-
-/* Citations --------------------------------------------------------------- */
-
-.cn-citations { margin-top: 8px; }
-.cn-citations summary {
-  cursor: pointer;
-  font-size: 12px;
-  color: var(--cn-fg-muted);
-  list-style: none;
-}
-.cn-citations summary::-webkit-details-marker { display: none; }
-.cn-citations ol { margin: 8px 0 0; padding-inline-start: 18px; font-size: 12px; }
-.cn-citations li { margin: 4px 0; }
-.cn-citations a { color: var(--cn-accent); }
-
-/* Feedback ---------------------------------------------------------------- */
-
-.cn-feedback { display: flex; gap: 4px; margin-top: 6px; }
-.cn-feedback button {
-  border: 0; background: transparent; cursor: pointer;
-  font-size: 13px; line-height: 1;
-  padding: 6px; border-radius: var(--cn-radius-control);
-  color: var(--cn-fg-muted);
-  min-width: 32px; min-height: 32px;
-}
-.cn-feedback button:hover { background: var(--cn-bg-subtle); }
-.cn-feedback button[aria-pressed='true'] { color: var(--cn-accent); background: var(--cn-bg-subtle); }
-
-/* Cards, chips, composer -------------------------------------------------- */
-
-.cn-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.cn-chip {
-  border: 1px solid var(--cn-border);
-  background: var(--cn-bg);
-  color: var(--cn-fg);
-  border-radius: 999px;
-  padding: 7px 12px;
-  font-size: 13px;
-  cursor: pointer;
-  min-height: 34px;
-}
-.cn-chip:hover { background: var(--cn-bg-subtle); }
-.cn-chip:active { transform: scale(0.96); }
+/* Cards, composer --------------------------------------------------------- */
 
 .cn-card {
   border: 1px solid var(--cn-border);

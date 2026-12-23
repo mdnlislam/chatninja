@@ -5,10 +5,6 @@
  * it ships: the real `cn.js` from the real server, on a page served at the app's origin,
  * with nothing stubbed but the page's own HTML. A jsdom test would not exercise the shadow
  * root, the lazy `chat.js` fetch, or the CORS path — which is most of what can break.
- *
- * A full answer needs a provider key, so the streaming turn is covered by the integration
- * suite (tests/integration/chat/r1-r6.int.test.ts) instead. What is asserted here is
- * everything between the customer's page and the first request.
  */
 import { randomBytes } from 'node:crypto';
 
@@ -77,7 +73,7 @@ async function seedBot(
   const csrf = await csrfFrom(request);
   const created = await request.post('/api/v1/bots', {
     headers: signedHeaders(csrf, origin),
-    data: { name: 'Helper', slug: `helper-${suffix}`, template: 'support', status: 'published' },
+    data: { name: 'Helper', slug: `helper-${suffix}`, status: 'published' },
   });
   expect(created.ok(), await created.text()).toBe(true);
   const { bot } = (await created.json()) as { bot: { id: string } };
@@ -85,9 +81,7 @@ async function seedBot(
   const patched = await request.patch(`/api/v1/bots/${bot.id}`, {
     headers: signedHeaders(csrf, origin),
     data: {
-      aiEnabled: true,
       welcome: 'Hi! Ask me anything about this site.',
-      suggested: ['How do I get started?', 'What does it cost?'],
       ...(options.allowedOrigins ? { allowedOrigins: options.allowedOrigins } : {}),
     },
   });
@@ -111,8 +105,7 @@ const launcher = (page: Page) => page.locator('cn-widget').getByRole('button', {
  *
  * Without this, axe samples the panel mid-fade and reads every colour blended toward the
  * page behind it — muted text at 60% opacity measured 4.25:1 against white, which is a
- * timing artifact and not a design defect. Infinite animations (the streaming caret, the
- * typing dots) are excluded because their `finished` promise never settles.
+ * timing artifact and not a design defect. Infinite animations are excluded because their `finished` promise never settles.
  */
 async function settleAnimations(page: Page): Promise<void> {
   await page.evaluate(async () => {
@@ -146,7 +139,6 @@ test('W1: the launcher and the open panel pass axe at AA, and the flow works fro
   const composer = composerOf(page);
   await expect(composer).toBeVisible();
   await expect(page.getByText('Hi! Ask me anything about this site.')).toBeVisible();
-  await expect(page.getByRole('button', { name: 'How do I get started?' })).toBeVisible();
 
   await settleAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(WCAG_AA).analyze();
@@ -250,11 +242,10 @@ test('W6: a visitor message from the embedded widget reaches the server and show
   await composerOf(page).fill(question);
   await page.keyboard.press('Enter');
 
-  // The visitor's bubble, then the bot's honest answer. The e2e account has no AI key, so the
-  // turn ends in the "unavailable" notice. It must not be silently dropped.
+  // The visitor's bubble, then the card saying a person will take it from here.
   await expect(page.locator('cn-widget').getByText(question)).toBeVisible();
   await expect(
-    page.locator('cn-widget').getByText('This assistant is temporarily unavailable.'),
+    page.locator('cn-widget').getByRole('heading', { name: /person will take it/ }),
   ).toBeVisible({ timeout: 15_000 });
 
   // The owner side: the same conversation is readable from the dashboard API.

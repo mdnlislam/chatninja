@@ -29,10 +29,6 @@ export const PUBLIC_ROUTES: { pathname: string; why: string }[] = [
     why: 'the widget reads its own transcript; same origin allow-list, keyed by the secret sid',
   },
   {
-    pathname: '/api/v1/chat/feedback',
-    why: 'a visitor rating the answer they were just given; same origin allow-list',
-  },
-  {
     pathname: '/api/v1/chat/lead',
     why: 'the widget lead form and handoff card; same origin allow-list, plus rate limit',
   },

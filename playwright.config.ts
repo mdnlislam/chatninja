@@ -20,7 +20,7 @@ export default defineConfig({
         timeout: 120_000,
         /*
          * `next start` sets NODE_ENV=production itself, and the env schema's production
-         * guards then demand COOKIE_DOMAIN, SENTRY_DSN and CLAMAV_HOST — none of which a
+         * guards then demand COOKIE_DOMAIN and TURNSTILE_SECRET_KEY — neither of which a
          * developer or CI has. Without APP_ENV the whole suite fails with a 500 on the
          * first request that touches env(), which reads as a product bug and is not one.
          * The security harness (tests/setup/app-server.ts) has always done this; this is
@@ -31,7 +31,6 @@ export default defineConfig({
           // E2E_MAILPIT=1 sends real SMTP to a local Mailpit so email.spec.ts can read it.
           EMAIL_PROVIDER: process.env['E2E_MAILPIT'] ? 'smtp' : 'console',
           ...(process.env['E2E_MAILPIT'] ? { SMTP_URL: 'smtp://127.0.0.1:1025' } : {}),
-          ALLOW_PRIVATE_FETCH: 'true',
         },
       },
 });

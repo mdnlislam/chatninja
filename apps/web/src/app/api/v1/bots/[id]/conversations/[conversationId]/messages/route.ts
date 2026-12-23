@@ -1,8 +1,7 @@
 /**
  * POST /api/v1/bots/:id/conversations/:conversationId/messages — a person's reply.
  *
- * Replying takes the conversation over: the AI stops answering it until it is closed
- * (docs/12 § States), and the pending "nobody has replied" email is cancelled.
+ * Replying marks the conversation as handled by the team, and the pending "nobody has replied" email is cancelled.
  */
 import { audit } from '@chatninja/core';
 import { Types } from 'mongoose';

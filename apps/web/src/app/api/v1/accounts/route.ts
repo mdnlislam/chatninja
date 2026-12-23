@@ -40,7 +40,6 @@ function serialize(account: AccountDocument & { _id: Types.ObjectId }) {
     tier: account.tier,
     features,
     limits: account.limits,
-    trial: { used: account.trial.messagesUsed, cap: account.trial.messagesCap },
     retentionDays: account.retentionDays ?? null,
     // Whether an identity secret exists — never the secret, which is select:false anyway.
     identityConfigured: account.identitySetAt != null,

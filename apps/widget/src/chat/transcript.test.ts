@@ -9,8 +9,6 @@ const event = (seq: number, over: Partial<TranscriptEvent> = {}): TranscriptEven
   from: 'agent',
   text: `text ${String(seq)}`,
   clientMsgId: null,
-  citations: [],
-  feedback: null,
   ...over,
 });
 
@@ -18,12 +16,9 @@ const local = (over: Partial<Turn>): Turn => ({
   id: 'local',
   from: 'visitor',
   text: 'hello',
-  citations: [],
   messageId: null,
   clientMsgId: 'c1',
   seq: null,
-  feedback: null,
-  streaming: false,
   failed: false,
   ...over,
 });
@@ -38,7 +33,7 @@ describe('mergeEvents', () => {
     expect(merged[0]).toMatchObject({ id: 'local', seq: 1, failed: false });
   });
 
-  it('matches a streamed answer by its message id', () => {
+  it('matches a message it already has by its id', () => {
     const answer = local({ id: 'a', from: 'ai', clientMsgId: null, messageId: 'm2' });
     expect(mergeEvents([answer], [event(2, { from: 'ai' })])).toHaveLength(1);
   });

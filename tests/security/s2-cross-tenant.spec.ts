@@ -22,7 +22,7 @@
  * It runs against a real `next start`, not in-process handlers: middleware, cookie parsing,
  * query coercion and serialization are where a leak actually hides.
  */
-import { Bot, ProviderKey, runAsSystem, AuditLog } from '@chatninja/db';
+import { Bot, runAsSystem, AuditLog } from '@chatninja/db';
 import { Types } from 'mongoose';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -135,8 +135,7 @@ describe('route discovery', () => {
     for (const expected of [
       '/api/v1/bots',
       '/api/v1/bots/[id]',
-      '/api/v1/keys',
-      '/api/v1/keys/[id]',
+      '/api/v1/bots/[id]/conversations/[conversationId]/messages',
       '/api/v1/members',
       '/api/v1/auth/me',
       '/api/v1/accounts/switch',
@@ -260,10 +259,9 @@ describe('S2: account A cannot reach account B', () => {
 
   it('leaves every account B document byte-identical after the whole fuzz', async () => {
     const after = await runAsSystem('verify', async () => ({
-      bot: await Bot.findById(tenants.b.botId).setOptions({ skipTenancy: true }).lean(),
-      key: await ProviderKey.findById(tenants.b.providerKeyId)
+      bot: await Bot.findById(tenants.b.botId)
         .setOptions({ skipTenancy: true })
-        .select('+encryptedSecret')
+        .select('+slackWebhookSecret')
         .lean(),
     }));
 
@@ -272,8 +270,7 @@ describe('S2: account A cannot reach account B', () => {
     expect(after.bot).not.toBeNull();
     expect(after.bot!.name).toBe(`Bot ${tenants.b.marker}`);
     expect(after.bot!.slug).toBe(tenants.b.botSlug);
-    expect(after.key).not.toBeNull();
-    expect(after.key!.label).toBe(`Key ${tenants.b.marker}`);
+    expect(after.bot!.slackWebhookSecret).not.toBeNull();
   });
 
   it('wrote no audit row under account B', async () => {

@@ -1,5 +1,5 @@
 /**
- * Live chat between a visitor and a person: docs/12 acceptance X2 and X6, the idempotency and
+ * Live chat between a visitor and a person: docs/12 acceptance X2, the idempotency and
  * ordering rules behind X3, and the "nobody has replied" email.
  */
 import { randomUUID } from 'node:crypto';
@@ -15,34 +15,24 @@ import {
   runWithTenant,
 } from '@chatninja/db';
 import { Types } from 'mongoose';
-import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 
 import { appendAgentMessage } from '../../../apps/web/src/lib/chat/messages';
-import { runChatTurn, setChatGateway, type ChatEvent } from '../../../apps/web/src/lib/chat/run';
+import { receiveVisitorMessage } from '../../../apps/web/src/lib/chat/receive';
 import { notifyUnansweredProcessor } from '../../../apps/worker/src/processors/notify/unanswered';
 import { sweepUnanswered } from '../../../apps/worker/src/unansweredSweep';
-import { seedIngestTenant, type IngestTenant } from '../ingestion/helpers';
+import { seedTenant, type TestTenant } from '../../fixtures/seedTenant';
 
-let tenant: IngestTenant;
+let tenant: TestTenant;
 let ownerEmail = '';
-let providerCalls = 0;
 
 const scoped = <T>(work: () => Promise<T>): Promise<T> =>
   runWithTenant({ accountId: tenant.accountId }, work);
 
-async function say(sid: string, message: string, clientMsgId?: string): Promise<ChatEvent[]> {
-  return scoped(async () => {
-    const events: ChatEvent[] = [];
-    for await (const event of runChatTurn({
-      botId: tenant.botId,
-      sid,
-      message,
-      clientMsgId: clientMsgId ?? randomUUID(),
-    })) {
-      events.push(event);
-    }
-    return events;
-  });
+function say(sid: string, content: string, clientMsgId: string = randomUUID()) {
+  return scoped(() =>
+    receiveVisitorMessage({ botId: tenant.botId, sid, message: content, clientMsgId }),
+  );
 }
 
 const conversationOf = (sid: string) =>
@@ -87,7 +77,7 @@ const setBot = (changes: Record<string, unknown>) =>
   );
 
 beforeEach(async () => {
-  tenant = await seedIngestTenant();
+  tenant = await seedTenant();
   ownerEmail = `owner-${randomUUID().slice(0, 8)}@example.test`;
   await runAsSystem('test: owner', async () => {
     const [owner] = await User.create([{ email: ownerEmail }]);
@@ -96,31 +86,15 @@ beforeEach(async () => {
       { $set: { ownerUserId: owner!._id } },
     ).setOptions({ skipTenancy: true });
   });
-  // Unset, as on a bot created before the field existed: that has to mean "people answer".
-  await scoped(() =>
-    Bot.updateOne({ _id: new Types.ObjectId(tenant.botId) }, { $unset: { aiEnabled: 1 } }).then(
-      () => undefined,
-    ),
-  );
   clearOutbox();
-  providerCalls = 0;
-  setChatGateway({
-    resolveKey: () => {
-      providerCalls += 1;
-      return Promise.reject(new Error('no provider call is allowed here'));
-    },
-  });
 });
 
-afterAll(() => setChatGateway());
-
-describe('live chat with the AI off', () => {
-  it('stores the message for a person, calls no provider, and schedules the email', async () => {
+describe('live chat', () => {
+  it('stores the message for a person and schedules the email', async () => {
     await setBot({ 'handoff.unanswered': { enabled: true, afterMinutes: 7 } });
-    const events = await say('v1', 'Is anyone there?');
+    const stored = await say('v1', 'Is anyone there?');
 
-    expect(events.map((event) => event.event)).toEqual(['done']);
-    expect(providerCalls).toBe(0);
+    expect(stored.seq).toBe(1);
     const conversation = await conversationOf('v1');
     expect(conversation).toMatchObject({ unreadForAgents: 1, pendingAlertSeq: 1, state: 'open' });
 
@@ -224,39 +198,7 @@ describe('the sweep that replaces the queue without Redis', () => {
   });
 });
 
-describe('taking over from the AI', () => {
-  it('X6: a reply sent while the AI is answering discards the AI answer', async () => {
-    await setBot({ aiEnabled: true, strictness: 'permissive', cache: { enabled: false } });
-    setChatGateway({
-      resolveKey: (options) =>
-        options.kind === 'chat'
-          ? Promise.resolve({
-              secret: { reveal: () => 'x' } as never,
-              provider: 'openai' as const,
-              baseUrl: undefined,
-              keyId: 'k',
-              trial: false,
-            })
-          : Promise.reject(new Error('no embeddings')),
-      chat: () =>
-        (async function* () {
-          yield { text: 'The AI says ' };
-          await reply('v7', 'A person here');
-          yield { text: 'something.' };
-        })(),
-    });
-
-    const events = await say('v7', 'What are your hours?');
-    expect(events.at(-1)?.event).toBe('done');
-    expect(events).toContainEqual({ event: 'replace', text: '' });
-
-    const conversation = await conversationOf('v7');
-    const rows = await scoped(() =>
-      Message.find({ conversationId: conversation._id }).sort({ seq: 1 }).lean(),
-    );
-    expect(rows.map((row) => row.from)).toEqual(['visitor', 'agent']);
-  });
-
+describe('a closed conversation', () => {
   it('X7: writing to a closed conversation reopens it', async () => {
     await say('v8', 'hi');
     const conversation = await conversationOf('v8');

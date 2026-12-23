@@ -31,51 +31,15 @@ const serverEnvObject = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   APP_URL: z.string().url(),
   API_URL: z.string().url(),
-  CDN_URL: z.string().url(),
-  HOSTED_BOTS_URL: z.string().url(),
-  NEXT_PUBLIC_APP_URL: z.string().url(),
-  NEXT_PUBLIC_CDN_URL: z.string().url(),
 
   // MongoDB
-  /**
-   * Local development only: lets the crawler and provider base URLs reach private
-   * addresses (docs/16 § SSRF). `netguard.ts` ignores it when APP_ENV is production.
-   */
-  ALLOW_PRIVATE_FETCH: bool.default(false),
-
   MONGODB_URI: z.string().min(1),
   MONGODB_DB: z.string().min(1),
 
-  // Redis. Empty runs live chat without it, on a single web process and a single worker; the AI
-  // pipeline (crawling, embedding) still needs it.
+  // Redis. Empty is fine on a single web process and a single worker; several instances need it to
+  // share rate limits and queued emails.
   REDIS_URL: optionalString,
   REDIS_PREFIX: z.string().min(1).default('{cn}'),
-
-  // Qdrant (E3)
-  QDRANT_URL: z.string().url(),
-  QDRANT_API_KEY: optionalString,
-
-  // File storage (E3). One adapter interface, three backends: Cloudinary first, then
-  // Cloudflare R2 or any S3-compatible store (AWS S3, MinIO) by changing STORAGE_PROVIDER.
-  // R2 and S3 share the S3_* variables; R2 only needs S3_ENDPOINT and S3_REGION=auto.
-  STORAGE_PROVIDER: z.enum(['cloudinary', 's3', 'r2']).default('cloudinary'),
-  CLOUDINARY_CLOUD_NAME: optionalString,
-  CLOUDINARY_API_KEY: optionalString,
-  CLOUDINARY_API_SECRET: optionalString,
-  CLOUDINARY_FOLDER: optionalString,
-  S3_ENDPOINT: optionalString,
-  S3_REGION: z.string().min(1).default('us-east-1'),
-  S3_ACCESS_KEY_ID: optionalString,
-  S3_SECRET_ACCESS_KEY: optionalString,
-  S3_BUCKET_FILES: z.string().min(1).default('chatninja-files'),
-  S3_BUCKET_EXPORTS: z.string().min(1).default('chatninja-exports'),
-  S3_FORCE_PATH_STYLE: bool.default(true),
-  SIGNED_URL_TTL_SECONDS: z.coerce.number().int().min(60).max(86_400).default(3600),
-
-  // ClamAV (E3). Empty in local dev: the worker installs an allow-all scanner and logs a
-  // warning. Production refuses to boot without a daemon — docs/05 § File parsing.
-  CLAMAV_HOST: optionalString,
-  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
 
   // Crypto and auth
   MASTER_KEY: z.string().min(1),
@@ -93,36 +57,20 @@ const serverEnvObject = z.object({
   SMTP_URL: optionalString,
   RESEND_API_KEY: optionalString,
 
-  // LLM / trial (E2)
-  TRIAL_OPENAI_KEY: optionalString,
-  TRIAL_MESSAGE_CAP: z.coerce.number().int().min(0).default(50),
-
   // Worker
   WORKER_QUEUES: z.string().min(1).default('all'),
   WORKER_CONCURRENCY: z.coerce.number().int().min(1).max(64).default(4),
   WORKER_HEALTH_PORT: z.coerce.number().int().min(1).max(65535).default(3001),
   SHUTDOWN_TIMEOUT_MS: z.coerce.number().int().min(1000).max(300_000).default(30_000),
-  ENABLE_QUEUE_UI: bool.default(false),
 
   // Observability
-  SENTRY_DSN: optionalString,
-  SENTRY_ENVIRONMENT: z.string().min(1).default('development'),
-  SENTRY_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(0),
   METRICS_ENABLED: bool.default(true),
 
   // Abuse controls (E4)
-  TURNSTILE_SITE_KEY: optionalString,
   TURNSTILE_SECRET_KEY: optionalString,
   RATE_LIMIT_VISITOR_PER_10M: z.coerce.number().int().min(1).default(20),
   RATE_LIMIT_TENANT_PER_HOUR: z.coerce.number().int().min(1).default(5000),
   RATE_LIMIT_MAGIC_LINK_PER_HOUR: z.coerce.number().int().min(1).default(5),
-
-  // Stripe (E7)
-  STRIPE_SECRET_KEY: optionalString,
-  STRIPE_WEBHOOK_SECRET: optionalString,
-  STRIPE_PRICE_STARTER: optionalString,
-  STRIPE_PRICE_PRO: optionalString,
-  STRIPE_PRICE_AGENCY: optionalString,
 
   // Test-only
   // Optional: the application server must boot without the test-only variables. They are
@@ -165,35 +113,6 @@ export const serverEnvSchema = serverEnvObject.superRefine((env, ctx) => {
       message: 'RESEND_API_KEY is required when EMAIL_PROVIDER=resend.',
     });
   }
-  if (env.STORAGE_PROVIDER === 'cloudinary') {
-    // Credentials are enforced at boot only in production, so a contributor can run the
-    // app without a Cloudinary account; the adapter throws a clear error on first use.
-    if ((env.APP_ENV ?? env.NODE_ENV) === 'production') {
-      for (const key of [
-        'CLOUDINARY_CLOUD_NAME',
-        'CLOUDINARY_API_KEY',
-        'CLOUDINARY_API_SECRET',
-      ] as const) {
-        if (env[key] === '') {
-          ctx.addIssue({
-            code: 'custom',
-            path: [key],
-            message: `${key} is required when STORAGE_PROVIDER=cloudinary.`,
-          });
-        }
-      }
-    }
-  } else {
-    for (const key of ['S3_ENDPOINT', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const) {
-      if (env[key] === '') {
-        ctx.addIssue({
-          code: 'custom',
-          path: [key],
-          message: `${key} is required when STORAGE_PROVIDER=${env.STORAGE_PROVIDER}.`,
-        });
-      }
-    }
-  }
   const deployEnv = env.APP_ENV ?? env.NODE_ENV;
   if (deployEnv === 'production') {
     if (env.TURNSTILE_SECRET_KEY === '' || env.TURNSTILE_SECRET_KEY === 'test') {
@@ -217,21 +136,6 @@ export const serverEnvSchema = serverEnvObject.superRefine((env, ctx) => {
         path: ['COOKIE_DOMAIN'],
         message:
           'COOKIE_DOMAIN is required in production so app. and api. share the session cookie.',
-      });
-    }
-    if (env.SENTRY_DSN === '') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['SENTRY_DSN'],
-        message: 'SENTRY_DSN is required in production (docs/03 § Observability).',
-      });
-    }
-    if (env.CLAMAV_HOST === '') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['CLAMAV_HOST'],
-        message:
-          'CLAMAV_HOST is required in production so uploads are scanned (docs/05 § File parsing).',
       });
     }
   }
