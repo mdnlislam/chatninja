@@ -29,7 +29,6 @@ const CSV_HEADERS = [
   'channel',
   'state',
   'messages',
-  'feedback',
   'lastText',
   'pageUrl',
 ] as const;
@@ -54,7 +53,6 @@ export const GET = withApi(
           row.channel,
           row.state,
           String(row.messageCount),
-          String(row.feedback),
           row.lastText ?? '',
           row.pageUrl ?? '',
         ]),

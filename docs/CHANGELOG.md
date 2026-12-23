@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### AI removed; messaging only (2026-12-23)
+
+**Removed.** AI answering and everything behind it: sources, crawling, file parsing, embeddings, Qdrant,
+file storage, provider keys, trial key, Behavior/Playground/Sources/Keys screens, answer feedback,
+`packages/llm`, `apps/realtime` (an empty placeholder), and the `aiEnabled` switch.
+
+**Changed.** `POST /api/v1/chat` answers with JSON `{ messageId, seq }` instead of an event stream.
+The environment needs about 35 fewer variables; `SENTRY_DSN` and `CLAMAV_HOST` are no longer required in
+production. Existing database collections and migrations are left as they are.
+
 ### Live chat: visitor ↔ team (2026-12-22)
 
 **Answering visitors.** Conversations is now an inbox: a live list with unread counts next to the

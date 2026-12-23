@@ -18,7 +18,10 @@ E5 and E6 share a branch. E6's screens cannot exist without the bot-configuratio
 E5 needed first, and splitting one field set across two branches would have meant merging
 them in lockstep anyway. Recorded in DECISIONS-LOG.md.
 
-## Live chat gate (2026-12-22, uncommitted)
+The AI parts of E2, E3, E4 and E6 were removed on 2026-12-23; their gates below are history. See
+DECISIONS-LOG.md.
+
+## Live chat gate (2026-12-22)
 
 Agent replies, a minimal inbox and the unanswered email, on polling. The rest of E9–E11 is still
 planned; see LIVE-CHAT-GAPS.md.
@@ -26,7 +29,6 @@ planned; see LIVE-CHAT-GAPS.md.
 | Acceptance                                                       | Where                                            | Result |
 | ---------------------------------------------------------------- | ------------------------------------------------ | ------ |
 | **X2** concurrent sends persist once each, in order              | `tests/integration/chat/live-chat.int.test.ts`   | pass   |
-| **X6** (reply half) an agent reply discards the AI answer        | same                                             | pass   |
 | Unanswered email: sent, cancelled by a reply, owner fallback     | same                                             | pass   |
 | **X3**, **X4** network drop, retry, reload, unread badge, axe AA | `tests/e2e/live-chat.spec.ts`                    | pass   |
 

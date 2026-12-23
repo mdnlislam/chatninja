@@ -90,3 +90,12 @@ Founder: Redis is not needed. An empty `REDIS_URL` now runs live chat on MongoDB
 memory, no queues, and a 15-second sweep over `pendingAlertSeq` in place of delayed jobs. This holds
 for one web process and one worker. Several instances, and the AI pipeline, still need Redis, so
 the stack in CLAUDE.md is unchanged for them.
+
+## 2026-12-23 — The AI code is deleted, not hidden
+
+Founder: keep only what the messaging system needs. This replaces the 2026-12-22 choice to hide the AI
+behind `aiEnabled`, and supersedes the AI rules in CLAUDE.md (BYOK, citations, Qdrant, crawl workers) and
+docs/05, 06 and 07, which stay as history. The last commit with the AI code is `f448206`.
+
+Migrations are kept, so a new database still creates the old, empty AI collections. No migration drops
+them: that would delete customer data, which nobody asked for.
