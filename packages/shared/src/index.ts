@@ -1,3 +1,4 @@
+export * from './attachments';
 export * from './env';
 export * from './errors';
 export * from './features';

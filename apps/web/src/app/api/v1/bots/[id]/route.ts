@@ -11,7 +11,7 @@
  */
 import { audit, encryptField } from '@chatninja/core';
 import { hasFeature } from '@chatninja/core/entitlements';
-import { Account, Bot, Conversation, Lead, Message } from '@chatninja/db';
+import { Account, Attachment, Bot, Conversation, Lead, Message } from '@chatninja/db';
 import { ConflictError, ForbiddenError, NotFoundError } from '@chatninja/shared';
 
 import { withApi } from '@/lib/api/handler';
@@ -134,6 +134,8 @@ export const DELETE = withApi(
     const bot = await requireBot(ctx.params.id);
 
     await Promise.all([
+      // The worker deletes the stored files, then these rows.
+      Attachment.updateMany({ botId: bot._id }, { $set: { deleteAfter: new Date() } }),
       Message.deleteMany({ botId: bot._id }),
       Conversation.deleteMany({ botId: bot._id }),
       Lead.deleteMany({ botId: bot._id }),

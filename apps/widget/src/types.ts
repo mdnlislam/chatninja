@@ -6,6 +6,8 @@
  * re-run the loader's boot. Types erase at build time, so this file costs nothing in either.
  */
 
+import type { UploadPolicy } from '@chatninja/shared/attachments';
+
 /** docs/08 § Rendering and § Embed, as served by GET /api/v1/chat/config. */
 export interface WidgetTheme {
   accent: string;
@@ -28,6 +30,8 @@ export interface WidgetConfig {
   contactFormEnabled: boolean;
   replyPromise: string;
   language: string;
+  /** What may be attached. Null or absent hides the attach button. */
+  uploads?: UploadPolicy | null;
   theme: WidgetTheme;
 }
 

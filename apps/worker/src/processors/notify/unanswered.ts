@@ -9,7 +9,7 @@
 import { scheduleUnansweredAlert } from '@chatninja/core';
 import { Account, Bot, Conversation, Lead, Message, User } from '@chatninja/db';
 import { DEFAULT_UNANSWERED_MINUTES } from '@chatninja/db/models';
-import { env } from '@chatninja/shared';
+import { attachmentSummary, env } from '@chatninja/shared';
 import { Types } from 'mongoose';
 
 import { defineProcessor } from '../../lib/defineProcessor';
@@ -59,7 +59,7 @@ export const notifyUnansweredProcessor = defineProcessor(
       },
     })
       .sort({ seq: 1 })
-      .select('content createdAt')
+      .select('content attachments createdAt')
       .lean();
     const first = waiting[0];
     if (!first) {
@@ -76,7 +76,10 @@ export const notifyUnansweredProcessor = defineProcessor(
     const link = `${env().APP_URL}/app/bots/${data.botId}/conversations/${data.conversationId}`;
     const subject = `Unanswered message on ${bot.name}`;
     const from = [contact.get('name'), contact.get('email')].filter(Boolean).join(', ');
-    const shown = waiting.slice(-MAX_MESSAGES).map((message) => message.content);
+    const shown = waiting.slice(-MAX_MESSAGES).map((message) =>
+      // Messages from before attachments existed have no such field.
+      [message.content, attachmentSummary(message.attachments ?? [])].filter(Boolean).join('\n'),
+    );
     const intro = `A visitor has been waiting ${waited} for a reply.`;
 
     let result: { attempted: number; failed: number };

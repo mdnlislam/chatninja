@@ -36,7 +36,7 @@ When a doc is ambiguous, this file wins. When this file is silent, pick the simp
 ## Privacy and abuse
 - Typing preview off by default, opt-in per bot, disabled when `navigator.doNotTrack === "1"`.
 - Retention forever by default; setting 30/90/365 days; purge job nightly.
-- Uploads: allow-list pdf/docx/txt/md/csv/png/jpg/webp, 20 MB, ClamAV scan, signed URLs 1 h. Storage sits behind a `FileStore` adapter (Cloudinary at launch; Cloudflare R2 or S3/MinIO via `STORAGE_PROVIDER`).
+- Uploads: allow-list pdf/docx/txt/md/csv/png/jpg/webp, 10 MB (Cloudinary's free-plan limit), ClamAV scan, signed URLs 1 h. Without ClamAV, production accepts images only. Storage sits behind a `FileStore` adapter (Cloudinary; `local` for development).
 - Rate limits: visitor 20 messages / 10 min / bot (Redis sliding window), CAPTCHA (Cloudflare Turnstile) after limit; tenant 5,000 messages / hour soft cap with alert.
 - Contact merge only on verified email/phone or `externalId`; manual merge with 7-day undo.
 - Search exact-match: `identifiers[]` extracted by regex `[A-Z0-9#-]{6,}` and emails, indexed; plus Mongo text index on message content.

@@ -16,6 +16,19 @@ export const MESSAGE_TYPES = [
   'note',
 ] as const;
 
+/** A copy of what a reader needs, so showing a conversation does not look up every file. */
+const messageAttachmentSchema = new Schema(
+  {
+    /** The id of the row in `attachments`. */
+    _id: { type: Schema.Types.ObjectId, required: true },
+    fileKey: { type: String, required: true },
+    name: { type: String, required: true },
+    mime: { type: String, required: true },
+    size: { type: Number, required: true },
+  },
+  { tenancy: false },
+);
+
 const messageSchema = new Schema(
   {
     accountId: { type: Schema.Types.ObjectId, ref: 'Account', required: true, index: true },
@@ -27,7 +40,15 @@ const messageSchema = new Schema(
     /** The user who wrote an `agent` message. */
     authorId: { type: Schema.Types.ObjectId, ref: 'User', default: null },
     type: { type: String, enum: MESSAGE_TYPES, required: true, default: 'text' },
-    content: { type: String, required: true, default: '' },
+    /** Empty only when the message is just files. */
+    content: {
+      type: String,
+      default: '',
+      required: function (this: { attachments?: unknown[] }): boolean {
+        return (this.attachments?.length ?? 0) === 0;
+      },
+    },
+    attachments: { type: [messageAttachmentSchema], default: [] },
   },
   { timestamps: true, collection: 'messages' },
 );

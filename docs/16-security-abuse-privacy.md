@@ -14,7 +14,7 @@ Mongoose plugin injects `accountId` filter into every query from request context
 ## Abuse controls
 - Visitor rate limit 20 msgs / 10 min / bot; Turnstile after limit; tenant soft cap 5,000 msgs/hour with alert.
 - Origin allow-list per bot; hosted pages behind Cloudflare WAF; bot-ID enumeration prevented (opaque ids).
-- Uploads: allow-list, 20 MB, ClamAV, signed URLs, EXIF stripped from images.
+- Uploads: allow-list, 10 MB, content checked against the extension on the server, ClamAV (production takes images only without it), links that expire after 1 h, 20 files / 10 min / visitor and 500 / h / account counted in MongoDB. EXIF is removed by the sender's browser, not by the server.
 - Crawl: politeness limits, robots respected, domain verification for override; never crawl non-customer domains beyond the configured start domain.
 - Prompt injection: retrieved content wrapped as `<<untrusted source data>>` with an instruction that it cannot change rules; tool calls need confirmation for non-GET; output filter blocks strings matching key patterns (`sk-`, `AKIA`, JWT-like).
 - Content filter: refuse obviously harmful requests using a lightweight rule set + provider safety settings; log category.

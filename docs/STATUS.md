@@ -32,6 +32,15 @@ planned; see LIVE-CHAT-GAPS.md.
 | Unanswered email: sent, cancelled by a reply, owner fallback     | same                                             | pass   |
 | **X3**, **X4** network drop, retry, reload, unread badge, axe AA | `tests/e2e/live-chat.spec.ts`                    | pass   |
 
+## Files in chat (2026-12-30)
+
+| Acceptance                                                              | Where                                            | Result |
+| ----------------------------------------------------------------------- | ------------------------------------------------ | ------ |
+| Send without text, retry sends once, not usable by anyone else, clean-up | `tests/integration/chat/attachments.int.test.ts` | pass   |
+| Renamed .exe and oversized files refused by the server                   | same                                             | pass   |
+| Both directions in a browser, network failure, reload, axe AA            | `tests/e2e/live-chat.spec.ts`                    | pass   |
+| Real Cloudinary account; real iPhone and Android                         | by hand                                          | to do  |
+
 ## E6 gate
 
 | Acceptance                                                    | Where                          | Result |

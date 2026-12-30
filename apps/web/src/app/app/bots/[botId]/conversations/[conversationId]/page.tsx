@@ -7,13 +7,24 @@
  * If the request fails the text stays on screen with a Retry that reuses the same
  * `clientMsgId`, so a reply that did arrive is never stored twice.
  */
+import type { AttachmentInfo, UploadPolicy } from '@chatninja/shared/attachments';
+import {
+  acceptAttribute,
+  pastedFiles,
+  UploadError,
+  UploadQueue,
+  type QueuedUpload,
+  type ReadyAttachment,
+  type UploadTicket,
+} from '@chatninja/shared/attachments/browser';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { SentFiles, UploadTray } from '@/components/Attachments';
 import { useBot } from '@/components/BotWorkspace';
 import { Badge, Button, ErrorNote, Loading, TextArea, useToast } from '@/components/ui';
-import { apiFetch } from '@/lib/api/client';
+import { ApiError, apiFetch } from '@/lib/api/client';
 import { usePolling } from '@/lib/api/useApi';
 import { STATE_LABEL, STATE_TONE } from '@/lib/bots/conversationState';
 import { mergeMessages } from '@/lib/bots/transcript';
@@ -25,7 +36,35 @@ const SPEAKER = { visitor: 'Visitor', ai: 'Bot', agent: 'You / team', system: 'S
 interface Outgoing {
   clientMsgId: string;
   content: string;
+  attachments: ReadyAttachment[];
   failed: boolean;
+}
+
+/** Our half of an upload. A 400 is about the file itself, so it is not worth retrying. */
+async function uploadCall<T>(path: string, body: unknown): Promise<T> {
+  try {
+    return await apiFetch<T>(path, { method: 'POST', body: JSON.stringify(body) });
+  } catch (cause) {
+    if (cause instanceof ApiError) throw new UploadError(cause.message, cause.status !== 400);
+    throw cause;
+  }
+}
+
+function createQueue(
+  path: string,
+  policy: UploadPolicy,
+  onChange: (items: QueuedUpload[]) => void,
+): UploadQueue {
+  return new UploadQueue({
+    policy,
+    onChange,
+    api: {
+      createTicket: (file) => uploadCall<UploadTicket>(`${path}/uploads`, file),
+      complete: async (attachmentId) =>
+        (await uploadCall<{ attachment: AttachmentInfo }>(`${path}/uploads/${attachmentId}`, {}))
+          .attachment,
+    },
+  });
 }
 
 export default function ConversationPage() {
@@ -43,11 +82,14 @@ function Thread({ conversationId }: { conversationId: string }) {
   const [messages, setMessages] = useState<TranscriptMessage[]>([]);
   const [outgoing, setOutgoing] = useState<Outgoing[]>([]);
   const [draft, setDraft] = useState('');
+  const [uploads, setUploads] = useState<QueuedUpload[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const lastSeq = useRef(0);
   const syncing = useRef(false);
   const logRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const queue = useRef<UploadQueue | null>(null);
   const atBottom = useRef(true);
 
   const sync = useCallback(async (): Promise<void> => {
@@ -104,10 +146,16 @@ function Thread({ conversationId }: { conversationId: string }) {
         message: { id: string; seq: number; createdAt: string };
       }>(`${path}/messages`, {
         method: 'POST',
-        body: JSON.stringify({ content: item.content, clientMsgId: item.clientMsgId }),
+        body: JSON.stringify({
+          content: item.content,
+          attachmentIds: item.attachments.map((file) => file.id),
+          clientMsgId: item.clientMsgId,
+        }),
       });
       setMessages((current) =>
-        mergeMessages(current, [{ ...message, from: 'agent', content: item.content }]),
+        mergeMessages(current, [
+          { ...message, from: 'agent', content: item.content, attachments: item.attachments },
+        ]),
       );
       setOutgoing((current) => current.filter((row) => row.clientMsgId !== item.clientMsgId));
       void sync();
@@ -121,10 +169,26 @@ function Thread({ conversationId }: { conversationId: string }) {
     }
   }
 
+  const canSend =
+    !uploads.some((item) => item.status === 'uploading') &&
+    (draft.trim() !== '' || uploads.some((item) => item.status === 'ready'));
+
+  function attach(files: File[]): void {
+    const policy = detail?.uploads;
+    if (!policy || files.length === 0) return;
+    queue.current ??= createQueue(path, policy, setUploads);
+    const problem = queue.current.add(files);
+    if (problem !== null) toast(problem, 'error');
+  }
+
   function send(): void {
-    const content = draft.trim();
-    if (content === '') return;
-    const item = { clientMsgId: crypto.randomUUID(), content, failed: false };
+    if (!canSend) return;
+    const item = {
+      clientMsgId: crypto.randomUUID(),
+      content: draft.trim(),
+      attachments: queue.current?.take() ?? [],
+      failed: false,
+    };
     atBottom.current = true;
     setDraft('');
     setOutgoing((current) => [...current, item]);
@@ -204,18 +268,26 @@ function Thread({ conversationId }: { conversationId: string }) {
           const log = event.currentTarget;
           atBottom.current = log.scrollHeight - log.scrollTop - log.clientHeight < 80;
         }}
+        onLoadCapture={(event) => {
+          // A picture gets its height only now; without this it would load out of sight.
+          const log = event.currentTarget;
+          if (atBottom.current) log.scrollTop = log.scrollHeight;
+        }}
       >
         {messages.map((message) => (
-          <MessageRow key={message.id} message={message} />
+          <MessageRow key={message.id} message={message} uploadsPath={`${path}/uploads`} />
         ))}
         {outgoing.map((item) => (
           <div key={item.clientMsgId} className="flex flex-col items-end gap-1">
-            <p
-              className="max-w-[85%] rounded-[var(--radius-card)] px-3 py-2 text-sm break-words whitespace-pre-wrap"
-              style={{ background: 'var(--cn-accent)', color: 'var(--cn-accent-contrast)' }}
-            >
-              {item.content}
-            </p>
+            {item.content !== '' && (
+              <p
+                className="max-w-[85%] rounded-[var(--radius-card)] px-3 py-2 text-sm break-words whitespace-pre-wrap"
+                style={{ background: 'var(--cn-accent)', color: 'var(--cn-accent-contrast)' }}
+              >
+                {item.content}
+              </p>
+            )}
+            <SentFiles files={item.attachments} hrefFor={(file) => file.previewUrl ?? undefined} />
             {item.failed ? (
               <span
                 className="flex items-center gap-2 text-2xs"
@@ -247,7 +319,31 @@ function Thread({ conversationId }: { conversationId: string }) {
           send();
         }}
       >
+        <UploadTray
+          items={uploads}
+          onRetry={(key) => queue.current?.retry(key)}
+          onRemove={(key) => queue.current?.remove(key)}
+        />
         <div className="flex items-end gap-2">
+          {detail.uploads !== null && (
+            <>
+              <input
+                ref={fileInputRef}
+                type="file"
+                hidden
+                multiple
+                accept={acceptAttribute(detail.uploads)}
+                onChange={(event) => {
+                  attach([...(event.target.files ?? [])]);
+                  // Cleared, so choosing the same file again still counts as a change.
+                  event.target.value = '';
+                }}
+              />
+              <Button aria-label="Attach files" onClick={() => fileInputRef.current?.click()}>
+                📎
+              </Button>
+            </>
+          )}
           <TextArea
             aria-label="Reply"
             placeholder="Write a reply…"
@@ -255,6 +351,12 @@ function Thread({ conversationId }: { conversationId: string }) {
             maxLength={4000}
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onPaste={(event) => {
+              const files = pastedFiles(event.clipboardData);
+              if (detail.uploads === null || files.length === 0) return;
+              event.preventDefault();
+              attach(files);
+            }}
             onKeyDown={(event) => {
               // Enter sends, Shift+Enter is a newline; composing an IME character does neither.
               if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
@@ -263,7 +365,7 @@ function Thread({ conversationId }: { conversationId: string }) {
               }
             }}
           />
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={!canSend}>
             Send
           </Button>
         </div>
@@ -272,7 +374,7 @@ function Thread({ conversationId }: { conversationId: string }) {
   );
 }
 
-function MessageRow({ message }: { message: TranscriptMessage }) {
+function MessageRow({ message, uploadsPath }: { message: TranscriptMessage; uploadsPath: string }) {
   const mine = message.from === 'agent';
   return (
     <div className={`flex flex-col gap-1 ${mine ? 'items-end' : 'items-start'}`}>
@@ -286,16 +388,22 @@ function MessageRow({ message }: { message: TranscriptMessage }) {
           timeStyle: 'short',
         })}
       </span>
-      <p
-        className="max-w-[85%] rounded-[var(--radius-card)] px-3 py-2 text-sm break-words whitespace-pre-wrap"
-        style={
-          mine
-            ? { background: 'var(--cn-accent)', color: 'var(--cn-accent-contrast)' }
-            : { background: 'var(--cn-bg-subtle)' }
-        }
-      >
-        {message.content}
-      </p>
+      {message.content !== '' && (
+        <p
+          className="max-w-[85%] rounded-[var(--radius-card)] px-3 py-2 text-sm break-words whitespace-pre-wrap"
+          style={
+            mine
+              ? { background: 'var(--cn-accent)', color: 'var(--cn-accent-contrast)' }
+              : { background: 'var(--cn-bg-subtle)' }
+          }
+        >
+          {message.content}
+        </p>
+      )}
+      <SentFiles
+        files={message.attachments}
+        hrefFor={(file, download) => `${uploadsPath}/${file.id}${download ? '?download=1' : ''}`}
+      />
     </div>
   );
 }

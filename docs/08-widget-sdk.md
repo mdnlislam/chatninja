@@ -14,7 +14,12 @@ Shadow DOM host `<cn-widget>`; no global CSS leakage; CSS custom properties for 
 Welcome message, suggested questions chips, streaming text with markdown (links, lists, code, bold), citations block (collapsible "Sources" with title + link), thumbs feedback, lead form (inline card), handoff card (contact form), file/image display, sound toggle, persistent session via `_cn_sid` cookie + localStorage, unread badge, "Powered by Chat Ninja" (Starter), keyboard accessible (WCAG 2.1 AA), `prefers-reduced-motion` respected, RTL support.
 
 ## v1.1 additions
-Agent typing indicator, read receipts, availability + expected reply time, offline email capture, file upload (allow-list), CSAT card on resolve, agent avatar/name, notification sound on agent reply.
+Agent typing indicator, read receipts, availability + expected reply time, offline email capture, CSAT card on resolve, agent avatar/name, notification sound on agent reply.
+
+## Files (2026-12-30)
+📎, paste, or a phone's camera; up to 5 files per message, with or without text. Images are redrawn in the browser at 2560 px at most, which also removes their location data. Bytes go from the browser straight to storage: `POST /api/v1/chat/uploads` gives permission, `POST /api/v1/chat/uploads/complete` has the server check the stored bytes, and `attachmentIds` on `POST /api/v1/chat` sends them. The button is hidden when no storage is configured.
+
+A customer site with a Content-Security-Policy must also allow `https://api.cloudinary.com` in `connect-src` and `img-src`, and `blob:` in `img-src`.
 
 ## `$cn` SDK (queue-based, Crisp-shaped)
 ```js

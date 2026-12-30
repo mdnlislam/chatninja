@@ -99,3 +99,20 @@ docs/05, 06 and 07, which stay as history. The last commit with the AI code is `
 
 Migrations are kept, so a new database still creates the old, empty AI collections. No migration drops
 them: that would delete customer data, which nobody asked for.
+
+## 2026-12-30 — Files in chat
+
+Founder asked for clients to be able to send files. Built to the recommendations in
+`File-Image-Upload-Plan-Bangla.pdf`.
+
+- **Cloudinary only, plus `local` for development.** The S3/R2 backend removed on 2026-12-23 was not
+  brought back; `FileStore` is where it would go.
+- **The browser uploads straight to storage.** Netlify caps a request body below the size of a phone
+  photo. The server reads the stored file afterwards and decides.
+- **`raw` + `private` assets.** Stored byte for byte and readable only through a signed link with an
+  expiry. Cloudinary counts such a download as twice the bandwidth.
+- **10 MB, not 20.** Cloudinary's free plan refuses more.
+- **Production is images only without ClamAV.** docs/16 requires a scan. An image has its first bytes
+  checked and is only ever shown as an image; a document can carry malware.
+- **Not done:** a retention job. `retentionDays` can be set, but nothing deletes old conversations, and
+  so nothing deletes their files either.

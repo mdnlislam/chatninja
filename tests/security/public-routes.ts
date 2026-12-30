@@ -29,6 +29,18 @@ export const PUBLIC_ROUTES: { pathname: string; why: string }[] = [
     why: 'the widget reads its own transcript; same origin allow-list, keyed by the secret sid',
   },
   {
+    pathname: '/api/v1/chat/files',
+    why: 'development stand-in for Cloudinary; needs a signature per file, off in production',
+  },
+  {
+    pathname: '/api/v1/chat/uploads',
+    why: 'a visitor starts an upload; same origin allow-list, plus a limit per visitor',
+  },
+  {
+    pathname: '/api/v1/chat/uploads/complete',
+    why: 'a visitor finishes their own upload; same origin allow-list, keyed by the secret sid',
+  },
+  {
     pathname: '/api/v1/chat/lead',
     why: 'the widget lead form and handoff card; same origin allow-list, plus rate limit',
   },

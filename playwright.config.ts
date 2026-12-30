@@ -28,6 +28,7 @@ export default defineConfig({
          */
         env: {
           APP_ENV: 'test',
+          STORAGE_PROVIDER: 'local',
           // E2E_MAILPIT=1 sends real SMTP to a local Mailpit so email.spec.ts can read it.
           EMAIL_PROVIDER: process.env['E2E_MAILPIT'] ? 'smtp' : 'console',
           ...(process.env['E2E_MAILPIT'] ? { SMTP_URL: 'smtp://127.0.0.1:1025' } : {}),

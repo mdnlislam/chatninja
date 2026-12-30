@@ -19,6 +19,6 @@ pre-push:
 commit-msg:
   commands:
     conventional:
-      run: |
-        grep -qE '^(feat|fix|chore|docs|test|refactor|perf|ci|build|revert)(\(.+\))?!?: .+' {1} \
-          || { echo "Commit message must follow Conventional Commits, e.g. 'feat(db): add tenancy plugin'."; exit 1; }
+      # One line: on Windows a multi-line script reaches the shell broken.
+      run: >-
+        grep -qE '^(feat|fix|chore|docs|test|refactor|perf|ci|build|revert)(\(.+\))?!?: .+' {1} || { echo 'Commit message must follow Conventional Commits, e.g. feat(db): add tenancy plugin'; exit 1; }

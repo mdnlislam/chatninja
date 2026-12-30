@@ -19,6 +19,7 @@
     "@chatninja/db": "workspace:*",
     "@chatninja/shared": "workspace:*",
     "bullmq": "^6.3.6",
+    "cloudinary": "^2.12.1",
     "ioredis": "^6.0.0",
     "mongoose": "^9.10.1",
     "nodemailer": "^10.0.10",

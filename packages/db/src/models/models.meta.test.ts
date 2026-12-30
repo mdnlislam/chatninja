@@ -24,6 +24,7 @@ describe('tenancy invariants', () => {
   it('compiled every E1 model', () => {
     for (const name of [
       'Account',
+      'Attachment',
       'AuditLog',
       'Bot',
       'Conversation',

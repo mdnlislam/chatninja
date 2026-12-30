@@ -5,18 +5,27 @@
  * same message then comes back from the events
  * poll, so it is matched to what is already on screen instead of being drawn twice.
  */
-import type { TranscriptEvent } from './api';
+import type { SentAttachment, TranscriptEvent } from './api';
 
 export interface Turn {
   id: string;
   from: 'visitor' | 'ai' | 'agent';
   text: string;
+  attachments: SentAttachment[];
   messageId: string | null;
   clientMsgId: string | null;
   /** The server's order. Null until the server's copy has been seen. */
   seq: number | null;
   /** The server never accepted it; the visitor is offered a retry. */
   failed: boolean;
+}
+
+/** A picture this browser just sent is already on screen; swapping its link would flicker. */
+function freshestFiles(known: SentAttachment[], incoming: SentAttachment[]): SentAttachment[] {
+  return incoming.map((file) => {
+    const local = known.find((entry) => entry.id === file.id && entry.url?.startsWith('blob:'));
+    return local ?? file;
+  });
 }
 
 export function mergeEvents(turns: readonly Turn[], events: readonly TranscriptEvent[]): Turn[] {
@@ -29,13 +38,20 @@ export function mergeEvents(turns: readonly Turn[], events: readonly TranscriptE
     );
     const known = next[index];
     if (known) {
-      next[index] = { ...known, messageId: event.id, seq: event.seq, failed: false };
+      next[index] = {
+        ...known,
+        attachments: freshestFiles(known.attachments, event.attachments),
+        messageId: event.id,
+        seq: event.seq,
+        failed: false,
+      };
       continue;
     }
     next.push({
       id: event.id,
       from: event.from === 'system' ? 'ai' : event.from,
       text: event.text,
+      attachments: event.attachments,
       messageId: event.id,
       clientMsgId: event.clientMsgId,
       seq: event.seq,

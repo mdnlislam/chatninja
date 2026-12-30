@@ -10,17 +10,24 @@ import { z } from 'zod';
 import { withApi } from '@/lib/api/handler';
 import { json } from '@/lib/api/problem';
 import { requireConversation } from '@/lib/bots/conversationAccess';
+import { attachmentIdsSchema } from '@/lib/chat/attachments';
 import { appendAgentMessage } from '@/lib/chat/messages';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 const paramsSchema = z.object({ id: z.string(), conversationId: z.string() });
-const bodySchema = z.object({
-  content: z.string().trim().min(1).max(4000),
-  /** Makes a retry after a dropped connection safe: the same id is stored once. */
-  clientMsgId: z.string().min(1).max(128),
-});
+const bodySchema = z
+  .object({
+    content: z.string().trim().max(4000).default(''),
+    attachmentIds: attachmentIdsSchema,
+    /** Makes a retry after a dropped connection safe: the same id is stored once. */
+    clientMsgId: z.string().min(1).max(128),
+  })
+  .refine((body) => body.content !== '' || body.attachmentIds.length > 0, {
+    path: ['content'],
+    message: 'Write a reply or attach a file',
+  });
 
 export const POST = withApi(
   { permission: 'conversation:reply', paramsSchema, bodySchema },
@@ -31,6 +38,7 @@ export const POST = withApi(
       botId: bot._id,
       authorId: new Types.ObjectId(ctx.session.userId),
       content: ctx.body.content,
+      attachmentIds: ctx.body.attachmentIds,
       clientMsgId: ctx.body.clientMsgId,
     });
 

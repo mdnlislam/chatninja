@@ -9,6 +9,12 @@ loadEnv({ path: fileURLToPath(new URL('.env', import.meta.url)), quiet: true });
 // Must mirror the `exports` map in each package.json: Vitest resolves these aliases, not
 // the package manifest, so a subpath missing here fails only under test.
 const alias = {
+  '@chatninja/shared/attachments/browser': fileURLToPath(
+    new URL('packages/shared/src/attachments.browser.ts', import.meta.url),
+  ),
+  '@chatninja/shared/attachments': fileURLToPath(
+    new URL('packages/shared/src/attachments.ts', import.meta.url),
+  ),
   '@chatninja/shared/crypto': fileURLToPath(
     new URL('packages/shared/src/crypto/aesgcm.ts', import.meta.url),
   ),

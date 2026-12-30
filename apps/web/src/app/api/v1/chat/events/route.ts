@@ -15,6 +15,7 @@ import { z } from 'zod';
 import { corsPreflight, withApi } from '@/lib/api/handler';
 import { json } from '@/lib/api/problem';
 import { withPublicBot } from '@/lib/bots/publicBot';
+import { visitorAttachments } from '@/lib/chat/attachments';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -72,6 +73,7 @@ export const POST = withApi({ public: true, cors: true, bodySchema }, async (ctx
             seq: message.seq,
             from: message.from,
             text: message.content,
+            attachments: visitorAttachments(message),
             // Only the visitor's own ids, so the widget can match its optimistic bubbles.
             clientMsgId: message.from === 'visitor' ? (message.clientMsgId ?? null) : null,
           })),

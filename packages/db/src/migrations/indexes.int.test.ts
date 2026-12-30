@@ -21,6 +21,7 @@ import { migrateUp } from './run';
 /** Collections created and indexed by a migration, in model-name form. */
 const MODELS_WITH_MIGRATIONS = [
   'Account',
+  'Attachment',
   'AuditLog',
   'Bot',
   'Conversation',

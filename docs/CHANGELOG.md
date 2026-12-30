@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+### Files and photos in chat (2026-12-30)
+
+**Both sides can send files.** 📎, paste or a phone camera in the widget, and 📎 or paste in the
+inbox. Previews, progress, Retry and remove before sending; photos shown in the thread, documents as
+downloads. A message may be files only. The conversation list and the unanswered email say "Sent a
+photo" or name the file.
+
+**Storage.** Cloudinary, private assets only, uploaded straight from the browser. New variables:
+`STORAGE_PROVIDER`, `CLOUDINARY_*`, `CLAMAV_HOST`, `CLAMAV_PORT`. With none set the button is hidden
+and nothing else changes. Production takes images only until `CLAMAV_HOST` is set.
+
+**Routes.** `POST /api/v1/chat/uploads`, `POST /api/v1/chat/uploads/complete`,
+`POST /api/v1/bots/:id/conversations/:conversationId/uploads`, and `GET` · `POST` on
+`…/uploads/:attachmentId`. `/api/v1/chat/files` exists for `STORAGE_PROVIDER=local` only.
+**Migration.** `20261230090000-attachments-collection`.
+
+**Fixed.** The built worker (`node dist/index.js`) can load bundled CommonJS packages. The security
+suite starts its server on Windows.
+
 ### AI removed; messaging only (2026-12-23)
 
 **Removed.** AI answering and everything behind it: sources, crawling, file parsing, embeddings, Qdrant,

@@ -8,6 +8,7 @@ const send = () =>
     botId: 'b1',
     sid: 's1',
     message: 'hello',
+    attachmentIds: [],
     clientMsgId: 'c1',
     pageUrl: 'https://shop.test/',
     channel: 'widget',

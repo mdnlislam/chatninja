@@ -8,6 +8,7 @@ const event = (seq: number, over: Partial<TranscriptEvent> = {}): TranscriptEven
   seq,
   from: 'agent',
   text: `text ${String(seq)}`,
+  attachments: [],
   clientMsgId: null,
   ...over,
 });
@@ -16,6 +17,7 @@ const local = (over: Partial<Turn>): Turn => ({
   id: 'local',
   from: 'visitor',
   text: 'hello',
+  attachments: [],
   messageId: null,
   clientMsgId: 'c1',
   seq: null,
@@ -41,6 +43,21 @@ describe('mergeEvents', () => {
   it('is unchanged by the same delta delivered twice', () => {
     const once = mergeEvents([], [event(1), event(2)]);
     expect(mergeEvents(once, [event(1), event(2)])).toEqual(once);
+  });
+
+  it('keeps the local picture of a sent file, and renews the link of any other', () => {
+    const file = (id: string, url: string) => ({
+      id,
+      name: 'a.png',
+      mime: 'image/png',
+      size: 1,
+      url,
+    });
+    const merged = mergeEvents(
+      [local({ messageId: 'm1', attachments: [file('f1', 'blob:x'), file('f2', 'https://old')] })],
+      [event(1, { attachments: [file('f1', 'https://new'), file('f2', 'https://new')] })],
+    );
+    expect(merged[0]!.attachments.map((entry) => entry.url)).toEqual(['blob:x', 'https://new']);
   });
 
   it('orders by seq and keeps an unsent message last', () => {

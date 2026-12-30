@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./attachments": "./src/attachments.ts",
+    "./attachments/browser": "./src/attachments.browser.ts",
     "./crypto": "./src/crypto/aesgcm.ts",
     "./tokens.css": "./tokens.css"
   },

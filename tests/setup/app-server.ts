@@ -8,6 +8,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 import { applyTestEnv, TEST_DB_NAME } from './test-env.js';
 
@@ -68,10 +69,13 @@ export default async function setup(): Promise<() => Promise<void>> {
   applyTestEnv();
   await reclaimPort();
 
+  // Next's own entry file rather than `pnpm exec`: on Windows pnpm is a .cmd shim that spawn
+  // cannot start, and going through a shell would leave the server running after the suite.
   child = spawn(
-    'pnpm',
-    ['--filter', '@chatninja/web', 'exec', 'next', 'start', '-p', String(APP_PORT)],
+    process.execPath,
+    ['node_modules/next/dist/bin/next', 'start', '-p', String(APP_PORT)],
     {
+      cwd: fileURLToPath(new URL('../../apps/web', import.meta.url)),
       env: {
         ...process.env,
         // next start sets NODE_ENV=production itself; APP_ENV is what the env schema's
@@ -84,6 +88,7 @@ export default async function setup(): Promise<() => Promise<void>> {
         API_URL: APP_URL,
         COOKIE_DOMAIN: '',
         EMAIL_PROVIDER: 'console',
+        STORAGE_PROVIDER: 'local',
         // warn, not silent: a 500 from a route under test must be diagnosable.
         LOG_LEVEL: 'warn',
       },

@@ -41,6 +41,18 @@ const serverEnvObject = z.object({
   REDIS_URL: optionalString,
   REDIS_PREFIX: z.string().min(1).default('{cn}'),
 
+  // Files sent in chat. Without Cloudinary credentials the attach button is hidden and text
+  // chat works as before. `local` keeps files on this machine and is refused in production.
+  STORAGE_PROVIDER: z.enum(['cloudinary', 'local']).default('cloudinary'),
+  CLOUDINARY_CLOUD_NAME: optionalString,
+  CLOUDINARY_API_KEY: optionalString,
+  CLOUDINARY_API_SECRET: optionalString,
+  CLOUDINARY_FOLDER: optionalString,
+
+  // Virus scanner. Without it production accepts images only (docs/16 § Abuse controls).
+  CLAMAV_HOST: optionalString,
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).default(3310),
+
   // Crypto and auth
   MASTER_KEY: z.string().min(1),
   MASTER_KEY_PREVIOUS: optionalString,
@@ -121,6 +133,13 @@ export const serverEnvSchema = serverEnvObject.superRefine((env, ctx) => {
         path: ['TURNSTILE_SECRET_KEY'],
         message:
           'TURNSTILE_SECRET_KEY must be a real secret in production; without it the captcha accepts the token "pass".',
+      });
+    }
+    if (env.STORAGE_PROVIDER === 'local') {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['STORAGE_PROVIDER'],
+        message: 'STORAGE_PROVIDER=local is for development only. Use cloudinary in production.',
       });
     }
     if (env.EMAIL_PROVIDER === 'console') {

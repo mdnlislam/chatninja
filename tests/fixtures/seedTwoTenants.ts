@@ -11,6 +11,7 @@ import { randomBytes } from 'node:crypto';
 import { encryptField, ensureAccountDek } from '@chatninja/core/vault';
 import {
   Account,
+  Attachment,
   AuditLog,
   Bot,
   Conversation,
@@ -41,6 +42,7 @@ export interface SeededTenant {
   botSlug: string;
   conversationId: string;
   messageId: string;
+  attachmentId: string;
   leadId: string;
   auditLogId: string;
   dekId: string;
@@ -64,6 +66,7 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
   const botId = new Types.ObjectId();
   const conversationId = new Types.ObjectId();
   const messageId = new Types.ObjectId();
+  const attachmentId = new Types.ObjectId();
   const leadId = new Types.ObjectId();
   const auditId = new Types.ObjectId();
 
@@ -150,6 +153,17 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
     },
   ]);
 
+  const file = {
+    _id: attachmentId,
+    fileKey: `${scoped}/${attachmentId.toHexString()}/photo.png`,
+    name: `photo ${marker}.png`,
+    mime: 'image/png',
+    size: 10,
+  };
+  await Attachment.insertMany([
+    { ...file, accountId, botId, conversationId, messageId, uploadedBy: agentId, status: 'ready' },
+  ]);
+
   await Message.insertMany([
     {
       _id: new Types.ObjectId(),
@@ -170,6 +184,7 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
       from: 'agent',
       type: 'text',
       content: `Agent answered ${marker}`,
+      attachments: [file],
     },
   ]);
 
@@ -214,6 +229,7 @@ async function seedTenant(label: string, runSuffix: string): Promise<SeededTenan
     botSlug,
     conversationId: conversationId.toHexString(),
     messageId: messageId.toHexString(),
+    attachmentId: attachmentId.toHexString(),
     leadId: leadId.toHexString(),
     auditLogId: auditId.toHexString(),
     dekId,
@@ -239,6 +255,7 @@ export async function seedTwoTenants(): Promise<TwoTenants> {
         other.botSlug,
         other.conversationId,
         other.messageId,
+        other.attachmentId,
         other.leadId,
         other.auditLogId,
         other.dekId,
@@ -257,6 +274,7 @@ export async function clearSeededTenants(): Promise<void> {
       Bot.deleteMany({}).setOptions({ skipTenancy: true }),
       Conversation.deleteMany({}).setOptions({ skipTenancy: true }),
       Message.deleteMany({}).setOptions({ skipTenancy: true }),
+      Attachment.deleteMany({}).setOptions({ skipTenancy: true }),
       Lead.deleteMany({}).setOptions({ skipTenancy: true }),
       DataKey.deleteMany({}).setOptions({ skipTenancy: true }),
       AuditLog.deleteMany({}).setOptions({ skipTenancy: true }),

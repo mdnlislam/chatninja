@@ -10,7 +10,10 @@
  * origin, and echoing the list would hand an attacker the exact string to spoof).
  */
 import type { BotDocument } from '@chatninja/db/models';
+import type { UploadPolicy } from '@chatninja/shared';
 import type { Types } from 'mongoose';
+
+import { uploadPolicy } from '@/lib/chat/attachments';
 
 export type BotRecord = BotDocument & { _id: Types.ObjectId };
 
@@ -77,6 +80,8 @@ export interface PublicBotConfig {
   contactFormEnabled: boolean;
   replyPromise: string;
   language: string;
+  /** Null when this deployment has no file storage. */
+  uploads: UploadPolicy | null;
   theme: {
     accent: string;
     mode: string;
@@ -101,6 +106,7 @@ export function publicBotConfig(bot: BotRecord): PublicBotConfig {
     contactFormEnabled: bot.handoff?.contactFormEnabled !== false,
     replyPromise: bot.handoff?.replyPromise ?? 'one business day',
     language: bot.language ?? 'auto',
+    uploads: uploadPolicy(),
     theme: {
       accent: theme.accent ?? '#4f46e5',
       mode: theme.mode ?? 'auto',

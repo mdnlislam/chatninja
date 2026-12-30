@@ -6,6 +6,8 @@
  * document types, and a client component that imports them drags the database into the
  * browser bundle. The API responses are JSON, so dates arrive as strings.
  */
+import type { AttachmentInfo, UploadPolicy } from '@chatninja/shared/attachments';
+
 export interface BotSummary {
   id: string;
   name: string;
@@ -81,6 +83,8 @@ export interface ConversationDetail {
   contact: { name: string | null; email: string | null };
   pageUrl: string | null;
   createdAt: string;
+  /** Null when this deployment has no file storage. */
+  uploads: UploadPolicy | null;
 }
 
 export interface TranscriptMessage {
@@ -88,6 +92,7 @@ export interface TranscriptMessage {
   seq: number;
   from: 'visitor' | 'ai' | 'agent' | 'system';
   content: string;
+  attachments: AttachmentInfo[];
   createdAt: string;
 }
 

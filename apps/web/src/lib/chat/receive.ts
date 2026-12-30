@@ -11,6 +11,7 @@ export interface VisitorMessageInput {
   botId: string;
   sid: string;
   message: string;
+  attachmentIds?: string[];
   clientMsgId?: string | null;
   pageUrl?: string | null;
   channel?: 'widget' | 'hosted' | 'api';
@@ -47,7 +48,9 @@ export async function receiveVisitorMessage(
   const stored = await appendVisitorMessage({
     bot,
     conversationId: conversation._id,
+    visitorSid: input.sid,
     content: input.message,
+    attachmentIds: input.attachmentIds ?? [],
     clientMsgId: input.clientMsgId ?? null,
   });
   return { messageId: stored.id, seq: stored.seq };

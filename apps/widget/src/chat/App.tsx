@@ -5,12 +5,20 @@
  * transcript is an `aria-live="polite"` log, every control is a real button with a 32px+ hit
  * area, and Escape closes.
  */
+import { attachmentSummary } from '@chatninja/shared/attachments';
+import {
+  acceptAttribute,
+  pastedFiles,
+  UploadQueue,
+  type QueuedUpload,
+} from '@chatninja/shared/attachments/browser';
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import type { ChatMountOptions } from '../types';
 
-import { fetchEvents, sendMessage, submitLead } from './api';
+import { fetchEvents, sendMessage, submitLead, visitorUploadApi, type SentAttachment } from './api';
+import { SentFiles, UploadTray } from './attachments';
 import { renderMarkdown } from './markdown';
 import { mergeEvents, readMark, saveReadMark, type Turn } from './transcript';
 
@@ -20,6 +28,9 @@ import { mergeEvents, readMark, saveReadMark, type Turn } from './transcript';
  */
 const POLL_LIVE_MS = 3000;
 const POLL_IDLE_MS = 15_000;
+
+/** File links stop working after an hour, so a panel left open asks for new ones before that. */
+const LINK_REFRESH_MS = 45 * 60_000;
 
 type Blocker = { kind: 'none' } | { kind: 'challenge' } | { kind: 'error'; message: string };
 
@@ -115,7 +126,23 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
   const [leadBusy, setLeadBusy] = useState(false);
   const [blocker, setBlocker] = useState<Blocker>({ kind: 'none' });
 
+  const [uploads, setUploads] = useState<QueuedUpload[]>([]);
+
+  const policy = config.uploads ?? null;
+  const queue = useMemo(
+    () =>
+      policy === null
+        ? null
+        : new UploadQueue({
+            policy,
+            api: visitorUploadApi({ apiUrl: options.apiUrl, botId: options.botId, sid }),
+            onChange: setUploads,
+          }),
+    [options, policy, sid],
+  );
+
   const logRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const composerRef = useRef<HTMLTextAreaElement>(null);
 
   const opened = useOpened(options.container);
@@ -124,6 +151,8 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
   const epoch = useRef(0);
   const lastSeq = useRef(0);
   const agentSeqs = useRef<number[]>([]);
+  const hasFiles = useRef(false);
+  const linksAt = useRef(Date.now());
 
   /*
    * Autoscroll, but only when the visitor is already at the bottom. Yanking the view down
@@ -143,6 +172,31 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
     options.onUnread(agentSeqs.current.filter((seq) => seq > seen).length);
   }, [options]);
 
+  /** Reads the conversation again for its links only; `lastSeq` and unread stay as they are. */
+  const refreshLinks = useCallback(async (): Promise<void> => {
+    linksAt.current = Date.now();
+    let since = 0;
+    while (since < lastSeq.current) {
+      const page = await fetchEvents({
+        apiUrl: options.apiUrl,
+        botId: options.botId,
+        sid,
+        since,
+      });
+      if (page === null) {
+        // Offline: the next poll tries again.
+        linksAt.current = 0;
+        return;
+      }
+      const last = page.messages[page.messages.length - 1];
+      if (!last) return;
+      // Anything newer than `lastSeq` is left for the poll, which also counts it as unread.
+      const known = page.messages.filter((message) => message.seq <= lastSeq.current);
+      setTurns((current) => mergeEvents(current, known));
+      since = last.seq;
+    }
+  }, [options, sid]);
+
   /*
    * Fetches what this browser has not seen: the whole transcript on mount, then only what is
    * newer than `lastSeq`. A failed request changes nothing, so after a network drop the next
@@ -150,6 +204,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
    */
   const sync = useCallback(async (): Promise<void> => {
     if (busyRef.current) return;
+    if (hasFiles.current && Date.now() - linksAt.current > LINK_REFRESH_MS) await refreshLinks();
     const started = epoch.current;
     const since = lastSeq.current;
     const delta = await fetchEvents({
@@ -164,16 +219,20 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
     if (delta.messages.length === 0) return;
 
     lastSeq.current = delta.messages[delta.messages.length - 1]!.seq;
+    if (delta.messages.some((message) => message.attachments.length > 0)) hasFiles.current = true;
     const replies = delta.messages.filter((message) => message.from === 'agent');
     agentSeqs.current.push(...replies.map((message) => message.seq));
     setTurns((current) => mergeEvents(current, delta.messages));
     updateUnread();
     if (since > 0) {
       for (const reply of replies) {
-        options.onEvent('message:received', { from: 'agent', text: reply.text });
+        options.onEvent('message:received', {
+          from: 'agent',
+          text: reply.text || attachmentSummary(reply.attachments),
+        });
       }
     }
-  }, [options, sid, updateUnread]);
+  }, [options, refreshLinks, sid, updateUnread]);
 
   useEffect(() => {
     let timer = 0;
@@ -199,9 +258,9 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
   }, [opened, sync, updateUnread]);
 
   const runTurn = useCallback(
-    async (text: string, retryOf?: Turn) => {
+    async (text: string, files: SentAttachment[], retryOf?: Turn) => {
       const trimmed = text.trim();
-      if (trimmed === '' || busyRef.current) return;
+      if ((trimmed === '' && files.length === 0) || busyRef.current) return;
 
       setBlocker({ kind: 'none' });
       busyRef.current = true;
@@ -215,6 +274,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           id: nextTurnId(),
           from: 'visitor',
           text: trimmed,
+          attachments: files,
           clientMsgId,
           messageId: null,
           seq: null,
@@ -233,6 +293,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           botId: options.botId,
           sid,
           message: trimmed,
+          attachmentIds: files.map((file) => file.id),
           clientMsgId,
           channel: 'widget',
           pageUrl: window.location.href,
@@ -282,12 +343,26 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
     [options, sid, turns.length],
   );
 
+  const uploading = uploads.some((item) => item.status === 'uploading');
+  const canSend =
+    !uploading && (draft.trim() !== '' || uploads.some((item) => item.status === 'ready'));
+
   /** Sends the draft, or keeps it when a turn is still running: typed text is never dropped. */
   const submitDraft = (): void => {
-    if (busyRef.current || draft.trim() === '') return;
+    if (busyRef.current || !canSend) return;
+    const files = (queue?.take() ?? []).map(({ previewUrl, ...file }) => ({
+      ...file,
+      url: previewUrl,
+    }));
     setDraft('');
     if (composerRef.current) composerRef.current.style.height = 'auto';
-    void runTurn(draft);
+    void runTurn(draft, files);
+  };
+
+  const attach = (files: File[]): void => {
+    if (!queue || files.length === 0) return;
+    const problem = queue.add(files);
+    setBlocker(problem === null ? { kind: 'none' } : { kind: 'error', message: problem });
   };
 
   const started = turns.length > 0;
@@ -321,7 +396,21 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
         </button>
       </div>
 
-      <div class="cn-log" ref={logRef} role="log" aria-live="polite" aria-label="Conversation">
+      <div
+        class="cn-log"
+        ref={logRef}
+        role="log"
+        aria-live="polite"
+        aria-label="Conversation"
+        onLoadCapture={(event) => {
+          // A picture gets its height only now. Stay at the bottom if that is where we were.
+          const log = logRef.current;
+          const image = event.target;
+          if (!log || !(image instanceof HTMLImageElement)) return;
+          const distance = log.scrollHeight - log.scrollTop - log.clientHeight;
+          if (distance - image.clientHeight < 120) log.scrollTop = log.scrollHeight;
+        }}
+      >
         {config.welcome !== '' && (
           <div class="cn-row" data-from="ai">
             <div class="cn-bubble">{renderMarkdown(config.welcome)}</div>
@@ -330,13 +419,14 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
 
         {turns.map((turn) => (
           <div class="cn-row" data-from={turn.from} key={turn.id}>
-            <div class="cn-bubble">{renderMarkdown(turn.text)}</div>
+            {turn.text !== '' && <div class="cn-bubble">{renderMarkdown(turn.text)}</div>}
+            <SentFiles files={turn.attachments} />
             {turn.failed && (
               <button
                 type="button"
                 class="cn-retry"
                 disabled={busy}
-                onClick={() => void runTurn(turn.text, turn)}
+                onClick={() => void runTurn(turn.text, turn.attachments, turn)}
               >
                 Not sent. Retry
               </button>
@@ -371,6 +461,12 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
 
       {blocker.kind === 'error' && <p class="cn-error">{blocker.message}</p>}
 
+      <UploadTray
+        items={uploads}
+        onRetry={(key) => queue?.retry(key)}
+        onRemove={(key) => queue?.remove(key)}
+      />
+
       <form
         class="cn-composer"
         onSubmit={(event) => {
@@ -378,6 +474,32 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           submitDraft();
         }}
       >
+        {policy !== null && (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              hidden
+              multiple
+              accept={acceptAttribute(policy)}
+              onChange={(event) => {
+                const input = event.target as HTMLInputElement;
+                attach([...(input.files ?? [])]);
+                // Cleared, so choosing the same file again still counts as a change.
+                input.value = '';
+                composerRef.current?.focus();
+              }}
+            />
+            <button
+              type="button"
+              class="cn-icon-button cn-attach"
+              aria-label="Attach files"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              📎
+            </button>
+          </>
+        )}
         <label class="cn-status" for="cn-composer">
           Message
         </label>
@@ -395,6 +517,12 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
             element.style.height = 'auto';
             element.style.height = `${String(Math.min(element.scrollHeight, 120))}px`;
           }}
+          onPaste={(event) => {
+            const files = pastedFiles(event.clipboardData);
+            if (queue === null || files.length === 0) return;
+            event.preventDefault();
+            attach(files);
+          }}
           onKeyDown={(event) => {
             // Enter sends; Shift+Enter is a newline. IME composition must not send.
             if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
@@ -407,7 +535,7 @@ export function App(props: { options: ChatMountOptions; sid: string }): JSX.Elem
           type="submit"
           class="cn-button cn-send"
           aria-label="Send message"
-          disabled={busy || draft.trim() === ''}
+          disabled={busy || !canSend}
         >
           ↑
         </button>

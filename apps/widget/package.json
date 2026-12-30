@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@chatninja/shared": "workspace:*",
     "preact": "^10.29.8"
   },
   "devDependencies": {

@@ -14,6 +14,12 @@ Nightly job; `infra/scripts/restore-test.sh` weekly into staging; manual restore
 - Sev-2: provider outage affecting many bots (widget shows degraded state); crawl backlog > 1 h.
 - Sev-3: single-account issues.
 
+## Files in chat
+1. Create a Cloudinary account and set `STORAGE_PROVIDER=cloudinary`, `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` for **both** web and worker. Run `pnpm db:migrate`.
+2. Send a photo from a phone and open it in the inbox.
+3. For documents, run ClamAV where the web app can reach it and set `CLAMAV_HOST`. If a PDF then uploads but does not open, check Cloudinary's Security settings: free accounts can block PDF delivery.
+4. Keep the worker running: it deletes files nobody sent (after 24 h) and those of deleted bots.
+
 ## Monitoring checklist
 Dashboards: latency, queues, crawl, LLM errors by provider, sockets, disk. Alerts to Slack `#ops` and email.
 

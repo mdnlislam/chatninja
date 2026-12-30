@@ -8,12 +8,13 @@
  * visible in seq order.
  */
 import { scheduleUnansweredAlert } from '@chatninja/core';
-import { Conversation, Message, mongoose } from '@chatninja/db';
+import { Attachment, Conversation, Message, mongoose } from '@chatninja/db';
 import { DEFAULT_UNANSWERED_MINUTES, type ConversationDocument } from '@chatninja/db/models';
-import { logger } from '@chatninja/shared';
-import type { ClientSession, Types } from 'mongoose';
+import { attachmentSummary, isImage, logger, ValidationError } from '@chatninja/shared';
+import { Types, type ClientSession } from 'mongoose';
 
 import type { BotRecord } from '@/lib/bots/serialize';
+import type { Uploader } from '@/lib/chat/attachments';
 
 export function alertSettings(bot: Pick<BotRecord, 'handoff'>): {
   enabled: boolean;
@@ -43,24 +44,49 @@ interface NewMessage {
   botId: Types.ObjectId;
   from: 'visitor' | 'agent';
   content: string;
+  attachmentIds: string[];
+  uploader: Uploader;
   clientMsgId?: string | null;
   authorId?: Types.ObjectId | null;
 }
 
 type StoredConversation = ConversationDocument & { _id: Types.ObjectId };
 
+const FILES_GONE = 'A file in this message is no longer available. Please attach it again.';
+
+/** The files a message names, in the order given. Someone else's file counts as missing. */
+async function loadFiles(message: NewMessage, session: ClientSession) {
+  const ids = [...new Set(message.attachmentIds.map((id) => id.toLowerCase()))];
+  if (ids.length === 0) return [];
+  const rows = await Attachment.find({
+    _id: { $in: ids.map((id) => new Types.ObjectId(id)) },
+    botId: message.botId,
+    ...message.uploader,
+    status: 'ready',
+  })
+    .session(session)
+    .lean();
+  const byId = new Map(rows.map((row) => [row._id.toHexString(), row]));
+  return ids.map((id) => {
+    const row = byId.get(id);
+    if (!row) throw new ValidationError(FILES_GONE);
+    return { _id: row._id, fileKey: row.fileKey, name: row.name, mime: row.mime, size: row.size };
+  });
+}
+
 async function insertWithSeq(
   message: NewMessage,
   session: ClientSession,
   set: Record<string, unknown> = {},
 ): Promise<{ id: string; seq: number; createdAt: Date; conversation: StoredConversation } | null> {
+  const files = await loadFiles(message, session);
   const conversation = await Conversation.findOneAndUpdate(
     { _id: message.conversationId },
     {
       $inc: { seqCounter: 1 },
       $set: {
         lastMessageAt: new Date(),
-        lastText: message.content.slice(0, 500),
+        lastText: (message.content || attachmentSummary(files)).slice(0, 500),
         ...set,
       },
     },
@@ -75,14 +101,30 @@ async function insertWithSeq(
         botId: message.botId,
         seq: conversation.seqCounter,
         from: message.from,
-        type: 'text',
+        type: files.length === 0 ? 'text' : files.every(isImage) ? 'image' : 'file',
         content: message.content,
+        attachments: files,
         ...(message.clientMsgId ? { clientMsgId: message.clientMsgId } : {}),
         authorId: message.authorId ?? null,
       },
     ],
     { session },
   );
+  if (files.length > 0) {
+    // After the insert, so a retry of the same message is recognised as a duplicate first.
+    const linked = await Attachment.updateMany(
+      { _id: { $in: files.map((file) => file._id) }, status: 'ready', messageId: null },
+      {
+        $set: {
+          messageId: row!._id,
+          conversationId: message.conversationId,
+          deleteAfter: null,
+        },
+      },
+      { session },
+    );
+    if (linked.modifiedCount !== files.length) throw new ValidationError(FILES_GONE);
+  }
   return {
     id: row!._id.toHexString(),
     seq: conversation.seqCounter,
@@ -97,7 +139,9 @@ async function insertWithSeq(
 export async function appendVisitorMessage(options: {
   bot: BotRecord;
   conversationId: Types.ObjectId;
+  visitorSid: string;
   content: string;
+  attachmentIds?: string[];
   clientMsgId: string | null;
 }): Promise<{ id: string; seq: number; state: string; duplicate: boolean }> {
   const { bot, conversationId, content, clientMsgId } = options;
@@ -128,7 +172,15 @@ export async function appendVisitorMessage(options: {
   try {
     stored = await inTransaction(async (session) => {
       const row = await insertWithSeq(
-        { conversationId, botId: bot._id, from: 'visitor', content, clientMsgId },
+        {
+          conversationId,
+          botId: bot._id,
+          from: 'visitor',
+          content,
+          attachmentIds: options.attachmentIds ?? [],
+          uploader: { visitorSid: options.visitorSid },
+          clientMsgId,
+        },
         session,
       );
       if (!row) throw new Error('conversation disappeared');
@@ -186,6 +238,7 @@ export async function appendAgentMessage(options: {
   botId: Types.ObjectId;
   authorId: Types.ObjectId;
   content: string;
+  attachmentIds?: string[];
   clientMsgId: string;
 }): Promise<{ id: string; seq: number; createdAt: Date }> {
   const existing = async () => {
@@ -202,11 +255,16 @@ export async function appendAgentMessage(options: {
 
   try {
     const row = await inTransaction((session) =>
-      insertWithSeq({ ...options, from: 'agent' }, session, {
-        state: 'handoff',
-        unreadForAgents: 0,
-        pendingAlertSeq: null,
-      }),
+      insertWithSeq(
+        {
+          ...options,
+          from: 'agent',
+          attachmentIds: options.attachmentIds ?? [],
+          uploader: { uploadedBy: options.authorId },
+        },
+        session,
+        { state: 'handoff', unreadForAgents: 0, pendingAlertSeq: null },
+      ),
     );
     if (!row) throw new Error('conversation disappeared');
     return { id: row.id, seq: row.seq, createdAt: row.createdAt };

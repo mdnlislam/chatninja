@@ -24,6 +24,7 @@ export const PARAM_RESOLVERS: Record<string, ParamResolver> = {
   file: () => 'cn.js',
   conversationId: (foreign) => foreign.conversationId,
   leadId: (foreign) => foreign.leadId,
+  attachmentId: (foreign) => foreign.attachmentId,
 };
 
 /**
@@ -44,6 +45,10 @@ export const PATH_SPECIFIC_RESOLVERS: { match: RegExp; segment: string; resolve:
  * Matched longest-pattern-first, so `/bots/[id]/conversations/[conversationId]` wins over `/bots/[id]`.
  */
 export const PROBE_BODIES: { match: RegExp; body: Record<string, unknown> }[] = [
+  {
+    match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]\/uploads$/,
+    body: { name: 'hijack.png', size: 10 },
+  },
   {
     match: /^\/api\/v1\/bots\/\[id\]\/conversations\/\[conversationId\]\/messages$/,
     body: { content: 'hijack', clientMsgId: 'hijack-1' },

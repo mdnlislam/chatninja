@@ -12,6 +12,7 @@ import { connect } from '@chatninja/db';
 import { env, logger } from '@chatninja/shared';
 import { Worker } from 'bullmq';
 
+import { startAttachmentSweep } from './attachmentSweep.js';
 import { startHealthServer } from './health.js';
 import { installSignalHandlers } from './lib/shutdown.js';
 import { PROCESSORS, resolveQueues } from './processors/index.js';
@@ -22,6 +23,7 @@ async function main(): Promise<void> {
 
   // Without Redis there are no queues; only the unanswered emails run, straight from MongoDB.
   const sweep = hasRedis() ? undefined : startUnansweredSweep();
+  const attachmentSweep = startAttachmentSweep();
   const queues = sweep ? [] : resolveQueues(env().WORKER_QUEUES);
   const workers = queues.map((name) => {
     const definition = PROCESSORS[name];
@@ -46,11 +48,12 @@ async function main(): Promise<void> {
     workers,
     closeHealthServer: health.close,
     afterClose: async () => {
-      await sweep?.stop();
+      await Promise.all([sweep?.stop(), attachmentSweep.stop()]);
     },
   });
 
-  if (sweep) logger().info('worker started without Redis: sending unanswered emails only');
+  if (sweep)
+    logger().info('worker started without Redis: unanswered emails and file clean-up only');
   else logger().info({ queues, concurrency: env().WORKER_CONCURRENCY }, 'worker started');
 }
 

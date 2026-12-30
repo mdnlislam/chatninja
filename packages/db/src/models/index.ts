@@ -10,6 +10,9 @@
 export { Account, accountSchema, FEATURE_FLAGS, TIERS } from './account';
 export type { AccountDocument, FeatureFlag, Tier } from './account';
 
+export { Attachment, attachmentSchema, ATTACHMENT_STATUSES } from './attachment';
+export type { AttachmentDocument } from './attachment';
+
 export { AuditLog, auditLogSchema, ACTOR_TYPES } from './auditLog';
 export type { AuditLogDocument } from './auditLog';
 

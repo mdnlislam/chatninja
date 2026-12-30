@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { withApi } from '@/lib/api/handler';
 import { json, noContent } from '@/lib/api/problem';
 import { requireConversation } from '@/lib/bots/conversationAccess';
+import { attachmentInfo, uploadPolicy } from '@/lib/chat/attachments';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -50,12 +51,15 @@ export const GET = withApi(
         locale: conversation.locale ?? null,
         createdAt: conversation.createdAt,
         lastMessageAt: conversation.lastMessageAt ?? null,
+        uploads: uploadPolicy(),
       },
       messages: messages.map((message) => ({
         id: message._id.toHexString(),
         seq: message.seq,
         from: message.from,
         content: message.content,
+        // Messages from before attachments existed have no such field.
+        attachments: (message.attachments ?? []).map(attachmentInfo),
         createdAt: message.createdAt,
       })),
     });

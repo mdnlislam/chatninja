@@ -150,8 +150,8 @@ export function panelStyles(): string {
   background: var(--cn-bg);
 }
 
-.cn-row { display: flex; }
-.cn-row[data-from='visitor'] { flex-direction: column; align-items: flex-end; }
+.cn-row { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
+.cn-row[data-from='visitor'] { align-items: flex-end; }
 .cn-retry {
   border: 0;
   background: transparent;
@@ -198,6 +198,70 @@ export function panelStyles(): string {
   overflow-x: auto;
 }
 .cn-bubble pre code { background: none; padding: 0; }
+
+/* Files -------------------------------------------------------------------- */
+
+.cn-photo { max-width: 85%; border-radius: var(--cn-radius-surface); }
+.cn-photo img {
+  display: block;
+  max-width: 100%;
+  max-height: 240px;
+  min-height: 40px;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-surface);
+}
+.cn-file {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 85%;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1px solid var(--cn-border);
+  border-radius: var(--cn-radius-surface);
+  background: var(--cn-bg-subtle);
+  color: var(--cn-fg);
+  text-decoration: none;
+}
+.cn-file:hover .cn-file-name { text-decoration: underline; }
+.cn-file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cn-file-size { flex: none; font-size: 12px; color: var(--cn-fg-muted); }
+
+.cn-tray {
+  list-style: none;
+  margin: 0;
+  padding: 8px 12px 0;
+  max-height: 180px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-top: 1px solid var(--cn-border);
+  background: var(--cn-bg);
+}
+.cn-tray + .cn-composer { border-top: 0; }
+.cn-tray-item { display: flex; align-items: center; gap: 8px; }
+.cn-tray-thumb {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  object-fit: cover;
+  border-radius: var(--cn-radius-control);
+  background: var(--cn-bg-subtle);
+}
+.cn-tray-text { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 12px; }
+.cn-tray-text progress { width: 100%; height: 4px; accent-color: var(--cn-accent); }
+.cn-tray-error { color: #b42318; }
+.cn-root[data-mode='dark'] .cn-tray-error { color: #fda29b; }
+.cn-attach { width: 40px; height: 40px; }
 
 /* Cards, composer --------------------------------------------------------- */
 

@@ -69,8 +69,12 @@ Indexes `(accountId, state, lastMessageAt)`, `(accountId, assigneeId, state)`, `
 Index `(conversationId, seq)` unique. Change stream source.
 
 ## messages
-`conversationId`, `botId`, `accountId`, `seq`, `clientMsgId?`, `from` (`visitor|ai|agent|system`), `authorId?`, `type` (`text|file|image|card|quick_replies|form|note`), `content`, `attachments[]` (`{fileKey, name, mime, size}`), `citations[]` (`{chunkId, documentId, title, url, snippet, score}`), `model?`, `tokensIn?`, `tokensOut?`, `cacheHit?`, `latencyMs?`, `feedback?` (`up|down`, set by the widget's thumbs), `deliveredAt?`, `readAt?`, `createdAt`.
+`conversationId`, `botId`, `accountId`, `seq`, `clientMsgId?`, `from` (`visitor|ai|agent|system`), `authorId?`, `type` (`text|file|image|card|quick_replies|form|note`), `content`, `attachments[]` (`{_id, fileKey, name, mime, size}`, copied from `attachments`; `content` may be empty when there is at least one), `citations[]` (`{chunkId, documentId, title, url, snippet, score}`), `model?`, `tokensIn?`, `tokensOut?`, `cacheHit?`, `latencyMs?`, `feedback?` (`up|down`, set by the widget's thumbs), `deliveredAt?`, `readAt?`, `createdAt`.
 Indexes `(conversationId, seq)` unique, `(accountId, clientMsgId)` unique where `clientMsgId` is a string, text `(content)`.
+
+## attachments
+`accountId`, `botId`, `visitorSid?` or `uploadedBy?` (whoever uploaded it, and the only one who may send it), `messageId?`, `conversationId?`, `fileKey`, `name`, `mime`, `size`, `status` (`pending|ready|rejected|deleting`), `deleteAfter?` (set until the file is sent, and when its bot is deleted; the worker removes the file and the row after it).
+Indexes `(accountId, createdAt)`, `(botId, visitorSid, createdAt)`, `deleteAfter`.
 
 ## leads
 `botId`, `accountId`, `conversationId`, `fields` (`{name, email, phone, ...}`), `source` (`form|handoff|identify`), `syncedAt?`.

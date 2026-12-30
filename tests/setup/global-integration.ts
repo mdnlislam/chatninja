@@ -23,7 +23,8 @@ export default async function setup(): Promise<() => Promise<void>> {
     await client.connect();
   } catch (error) {
     throw new Error(
-      `Cannot reach MongoDB at ${uri}. Start the data services first:\n  pnpm dev:up`,
+      // The address carries the password, and this message ends up in logs.
+      `Cannot reach MongoDB at ${uri.replace(/\/\/[^@/]*@/, '//***@')}. Start the data services first:\n  pnpm dev:up`,
       { cause: error },
     );
   }
